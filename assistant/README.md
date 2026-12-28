@@ -1,10 +1,9 @@
-# `assistant/` — Agente Local para Laptop y Computadoras
+# `assistant/` — Agente Local MCP (`rmcp`) para Laptop y PCs
 
-Esta carpeta contendrá exclusivamente el código ligero que correrá en la laptop y las computadoras de escritorio conectadas al servidor:
+Esta carpeta contendrá el agente ligero en **Rust** que correrá en la laptop y computadoras de escritorio, conectado al servidor **exclusivamente por Tailscale** (sin abrir puertos públicos):
 
-- Conexión persistente y cifrada hacia el VPS vía **Tailscale** (WebSocket / HTTPS).
-- Registro e identidad del equipo (`laptop-diego`, `pc-casa`, etc.) y reporte de estado en línea.
-- Buscador y emisor seguro de archivos desde rutas permitidas (`allowed_roots`) cuando se solicite un archivo desde el celular.
-- Ejecutor de comandos locales predeterminados (abrir URLs/pestañas, control de sesión o integración con el asistente local).
+- Expone herramientas **MCP (`rmcp`)** con permisos estrictos de **solo lectura** sobre carpetas permitidas (`allowed_roots`).
+- Busca y transfiere archivos solicitados desde el celular vía Telegram, soportando cola de espera (`file_jobs`) si el equipo está apagado.
+- Recibe los resúmenes de clases transcritos desde la tablet y los deposita ordenados por curso en una carpeta autorizada.
 
-> **Estado:** Pendiente de implementación (ver [`../docs/03-Multidispositivo-Familia-y-Archivos.md`](../docs/03-Multidispositivo-Familia-y-Archivos.md)).
+> **Estado:** Fase de documentación (ver [`../docs/03-Multidispositivo-Familia-y-Archivos.md`](../docs/03-Multidispositivo-Familia-y-Archivos.md)).

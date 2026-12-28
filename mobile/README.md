@@ -1,9 +1,8 @@
-# `mobile/` — Integración y Cliente para Celulares (Diego y Familia)
+# `mobile/` — Tablet Universitaria y Accesos desde Celulares
 
-Esta carpeta contendrá todo lo necesario para los teléfonos celulares conectados al ecosistema:
+Esta carpeta contendrá los componentes del lado móvil:
 
-- Registro e identificación de cada celular (número de WhatsApp / `device_id`) vinculado a su usuario y perfil de asistente.
-- Plantillas de atajos móviles / scripts ligeros (Termux / Atajos HTTP / Tailscale) para comandos rápidos o envío de archivos desde el teléfono.
-- Recepción de documentos, audios, resúmenes de correos y alertas de Google Calendar vía WhatsApp.
+- **Futura Tablet Android (sin juegos, limpia):** flujo con `F-Droid` + `Tailscale` + `Termux` ejecutando un binario Rust (`aarch64-linux-android`) para grabar clases completas y subirlas automáticamente al servidor al terminar.
+- **Celulares (Diego y familia):** configuración de identificación por usuario/chat de **Telegram** (y futuro adaptador de **WhatsApp**), vinculando cada teléfono a su asistente aislado.
 
-> **Estado:** Pendiente de implementación (ver [`../docs/03-Multidispositivo-Familia-y-Archivos.md`](../docs/03-Multidispositivo-Familia-y-Archivos.md) y [`../docs/04-Integraciones-n8n-WhatsApp-Correo-Calendar-IA.md`](../docs/04-Integraciones-n8n-WhatsApp-Correo-Calendar-IA.md)).
+> **Estado:** Fase de documentación (ver [`../docs/06-Casos-Reales-Tablet-y-Referencias.md`](../docs/06-Casos-Reales-Tablet-y-Referencias.md)).

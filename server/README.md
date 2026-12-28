@@ -1,11 +1,11 @@
-# `server/` — Código e Infraestructura del Servidor Central (VPS)
+# `server/` — Servidor Central VPS (Rust + Axum + SQLx MySQL + Teloxide)
 
-Esta carpeta contendrá exclusivamente todo lo que se ejecutará 24/7 en el servidor VPS alquilado:
+Esta carpeta contendrá el crate principal que correrá 24/7 en el VPS (Hetzner 4 GB RAM):
 
-- `orchestrator/`: Router Nivel 1 (reglas rápidas), Nivel 2 (clasificador pequeño ONNX de intención y dificultad) y Nivel 3 (adaptador LLM con personalidades).
-- `personas/`: Perfiles JSON/YAML de cada asistente (ej. Carlos para Diego y perfiles familiares).
-- `integrations/`: Conectores de solo servidor (correos multi-cuenta, Google Calendar lectura/escritura como historial, relay temporal de archivos).
-- `n8n/`: Flujos exportados en JSON para WhatsApp y automatizaciones.
-- `deploy/`: `docker-compose.yml`, límites de RAM/CPU y configuración de despliegue continuo por SSH desde GitHub.
+- **API y coordinador (`Axum` + `Tokio`).**
+- **Base de datos central (`MySQL 8.x` vía `SQLx`)** como única fuente de verdad (Google Calendar será solo espejo visual).
+- **Adaptadores de mensajería (`ChannelAdapter`):** `Telegram` (`Teloxide`) como canal principal desde el día 1 y espacio preparado para añadir `WhatsApp` en el futuro.
+- **Orquestador híbrido de 3 niveles (sin `n8n`):** reglas exactas `< 5 ms` → clasificador local `ort` ONNX (`0.80` lectura / `0.92` escritura) → LLM en la nube.
+- **Workers en segundo plano:** radar de puntos extracurriculares con **worker LLM aislado sin herramientas** (anti *prompt injection*), cola de transcripción diferida de clases (Groq Whisper / Gemini Audio) y sincronización espejo a Calendar.
 
-> **Estado:** Pendiente de implementación (ver [`../docs/01-Servidores-Precios-y-Red.md`](../docs/01-Servidores-Precios-y-Red.md) y [`../docs/02-Arquitectura-Orquestador-Hibrido.md`](../docs/02-Arquitectura-Orquestador-Hibrido.md)).
+> **Estado:** Fase de documentación (ver [`../docs/`](../docs/)).
