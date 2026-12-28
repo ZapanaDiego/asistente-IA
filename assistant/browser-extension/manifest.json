@@ -1,0 +1,8 @@
+{
+  "manifest_version": 2,
+  "name": "Pestañas de Carlos",
+  "version": "0.1.0",
+  "browser_specific_settings": {"gecko": {"id": "carlos-tabs@local"}},
+  "permissions": ["tabs", "nativeMessaging"],
+  "background": {"scripts": ["background.js"]}
+}
