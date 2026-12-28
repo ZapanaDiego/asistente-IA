@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Registra reuniones extraídas por el lector, comprobando sus fuentes."""
+import json
+import os
+import re
+import sys
+import tempfile
+from datetime import date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+TARGET = Path.home() / "Recuerdos Asistente Carlos/reuniones.md"
+
+
+def clean(value, limit=300):
+    return " ".join(str(value or "").replace("\n", " ").split())[:limit].replace("`", "'")
+
+
+def main():
+    if len(sys.argv) < 2 or any(flag not in ("--require-credits", "--presencial", "--virtual", "--guardar") for flag in sys.argv[2:]):
+        raise ValueError("Uso: carlos-reuniones FUENTES.json [--require-credits] [--presencial|--virtual] [--guardar] < EXTRACCION.json")
+    require_credits = "--require-credits" in sys.argv[2:]
+    require_presencial = "--presencial" in sys.argv[2:]
+    require_virtual = "--virtual" in sys.argv[2:]
+    save = "--guardar" in sys.argv[2:]
+    today = datetime.now(ZoneInfo("America/Lima")).date()
+    source = json.loads(Path(sys.argv[1]).read_text())
+    available = {x["id"]: x for x in source.get("correos", [])}
+    raw = sys.stdin.read().strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw)
+    extracted = json.loads(raw)
+    if not isinstance(extracted, dict) or not isinstance(extracted.get("reuniones"), list):
+        raise ValueError("La extracción no contiene una lista de reuniones")
+    old = TARGET.read_text(encoding="utf-8") if save else ""
+    additions = []
+    saved_links = []
+    already_saved = 0
+    summaries = []
+    seen = set()
+    for event in extracted["reuniones"][:15]:
+        if not isinstance(event, dict):
+            continue
+        mid = str(event.get("source_id", ""))
+        mail = available.get(mid)
+        if not mail:
+            continue
+        title = clean(event.get("titulo"), 180)
+        if not title:
+            continue
+        modality = clean(event.get("modalidad"), 30).casefold()
+        body = " ".join((mail.get("asunto", "") + " " + mail.get("contenido", "") + " " + mail.get("fragmento", "")).split()).casefold()
+        if require_presencial and (modality != "presencial" or not re.search(r"\b(presencial|auditorio|campus)\b", body)):
+            continue
+        if require_virtual and (modality != "virtual" or not (
+                mail.get("enlaces_para_unirse") or re.search(r"\b(virtual|en línea|webinar)\b", body))):
+            continue
+        day = clean(event.get("fecha"), 20)
+        if day:
+            try:
+                if date.fromisoformat(day) < today:
+                    continue
+            except ValueError:
+                day = ""
+        hour = clean(event.get("hora"), 10)
+        if hour and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", hour):
+            hour = ""
+        key = (title.casefold(), day, hour)
+        if key in seen:
+            continue
+        credit = clean(event.get("creditos"), 30).casefold()
+        evidence = clean(event.get("evidencia"), 240)
+        confirmed = credit == "confirmados" and evidence and evidence.casefold() in body and ("crédit" in evidence.casefold() or "credit" in evidence.casefold())
+        if require_credits and not confirmed:
+            continue
+        seen.add(key)
+        if save:
+            previous = re.findall(r"(?m)^### " + re.escape(title) + r"\n([\s\S]*?)(?=^## |^### |\Z)", old)
+            if any(f"- Fecha y hora (Arequipa): {day or 'por confirmar'}" in entry for entry in previous):
+                already_saved += 1
+                continue
+        requested_link = clean(event.get("enlace"), 500)
+        allowed_links = mail.get("enlaces_para_unirse", [])
+        join_link = requested_link if requested_link in allowed_links else "por confirmar"
+        if not save:
+            spoken_date = datetime.strptime(day, "%Y-%m-%d").strftime("%d/%m") if day else "fecha por confirmar"
+            location = clean(event.get("lugar"), 100) if modality == "presencial" else ""
+            summaries.append(f"{title}, {spoken_date}" + (f" a las {hour}" if hour else "") +
+                             (f", en {location}" if location else ""))
+            continue
+        section = "Por asistir" if confirmed and day else "Por confirmar"
+        block = (
+            f"\n### {title}\n\n"
+            f"- Fecha y hora (Arequipa): {day or 'por confirmar'}{(' a las ' + hour) if hour else ' (hora por confirmar)'}\n"
+            f"- Organizador: {clean(event.get('organizador')) or 'por confirmar'}\n"
+            f"- Modalidad: {modality or 'por confirmar'}\n"
+            f"- Lugar: {clean(event.get('lugar')) or 'por confirmar'}\n"
+            f"- Enlace para unirse: {join_link}\n"
+            f"- Créditos extracurriculares: {'confirmados en el correo' if confirmed else 'por confirmar'}\n"
+            f"- Evidencia: {evidence or 'no indicada'}\n"
+            f"- Correo de origen: {mail.get('enlace_correo', '')} (ID: {mid})\n"
+            f"- Estado: {section}\n"
+            f"- Registrado: {datetime.now().astimezone().date().isoformat()}\n"
+        )
+        additions.append((section, block))
+        if join_link != "por confirmar":
+            saved_links.append(join_link)
+    if not save:
+        if not summaries:
+            print("No encontré reuniones próximas que coincidan con la búsqueda.")
+        else:
+            print(f"Encontré {len(summaries)} coincidencias. " + ". ".join(summaries[:3]) + ".")
+        return
+    if additions:
+        for section, block in additions:
+            marker = "## " + section + "\n"
+            if marker not in old:
+                raise ValueError("Falta la sección de reuniones: " + section)
+            old = old.replace(marker, marker + block, 1)
+        fd, temp = tempfile.mkstemp(prefix=".reuniones.", suffix=".tmp", dir=TARGET.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as out:
+                out.write(old)
+            os.replace(temp, TARGET)
+        finally:
+            if os.path.exists(temp):
+                os.unlink(temp)
+    if additions:
+        print("Ya anoté la reunión en reuniones.md." if len(additions) == 1 else f"Ya anoté {len(additions)} reuniones en reuniones.md.")
+    elif already_saved:
+        print("Las reuniones encontradas ya estaban anotadas en reuniones.md.")
+    else:
+        print("No encontré reuniones futuras con datos suficientes para anotarlas.")
+    if additions:
+        if require_presencial:
+            print("Los detalles de asistencia quedaron en reuniones.md.")
+        elif saved_links:
+            print("El enlace para unirse quedó allí; puedes abrirlo cuando quieras entrar." if len(saved_links) == 1 else "Los enlaces para unirse quedaron allí; puedes abrirlos cuando quieras entrar.")
+        else:
+            print("Los correos no proporcionaron enlaces para unirse; quedaron por confirmar.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        print("No pude registrar reuniones: " + str(exc), file=sys.stderr)
+        raise SystemExit(1)

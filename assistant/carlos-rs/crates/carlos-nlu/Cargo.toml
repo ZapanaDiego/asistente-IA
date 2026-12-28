@@ -1,0 +1,16 @@
+[package]
+name = "carlos-nlu"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+carlos-types.workspace = true
+libc.workspace = true
+ndarray.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokenizers.workspace = true
+toml.workspace = true
+unicode-normalization.workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "carlos-cal-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "carlos-cal-ui"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+carlos-cal-core.workspace = true
+chrono.workspace = true
+gtk4-layer-shell.workspace = true
+gtk4.workspace = true
+libc.workspace = true

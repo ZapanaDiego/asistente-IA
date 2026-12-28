@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# Autoverificación no destructiva integral de Carlos (I7.4).
+# Solo lectura sobre la sesión real; nunca cambia foco, volumen ni emite audio.
+set -uo pipefail
+
+PASS=0
+FAIL=0
+
+ok()   { PASS=$((PASS + 1)); printf '[PASS] %s\n' "$1"; }
+fail() { FAIL=$((FAIL + 1)); printf '[FAIL] %s\n' "$1" >&2; }
+
+check_cmd() {
+  local label="$1"
+  shift
+  if "$@" >/dev/null 2>&1; then
+    ok "$label"
+  else
+    fail "$label"
+  fi
+}
+
+# 1. Sintaxis bash
+for script in \
+  "$HOME/.local/bin/asistente-voz" \
+  "$HOME/.local/bin/hablar" \
+  "$HOME/.local/bin/carlos" \
+  "$HOME/.local/bin/carlos-pc" \
+  "$HOME/.local/bin/carlos-pantalla" \
+  "$HOME/.local/bin/carlos-documento" \
+  "$HOME/.local/bin/carlos-escucha-toggle" \
+  "$HOME/.local/bin/carlos-tabs-host" \
+  "$HOME/.local/bin/carlos-selftest"
+do
+  check_cmd "bash -n $(basename "$script")" bash -n "$script"
+done
+
+# 2. Extensión de pestañas y manifiestos nativos
+check_cmd "node --check extension-pestanas/background.js" \
+  node --check "$HOME/.local/lib/carlos/extension-pestanas/background.js"
+
+for jfile in \
+  "$HOME/.local/lib/carlos/extension-pestanas/manifest.json" \
+  "$HOME/.mozilla/native-messaging-hosts/carlos_tabs.json" \
+  "$HOME/.config/mozilla/native-messaging-hosts/carlos_tabs.json" \
+  "$HOME/.config/zen/native-messaging-hosts/carlos_tabs.json"
+do
+  check_cmd "JSON válido: $jfile" /usr/bin/python3 -S -c "import json, sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$jfile"
+done
+
+# 3. Unidades systemd de usuario
+for unit in \
+  "$HOME/.config/systemd/user/carlos-voz.service" \
+  "$HOME/.config/systemd/user/carlos-whisper.service" \
+  "$HOME/.config/systemd/user/carlos-avisos.service" \
+  "$HOME/.config/systemd/user/carlos-avisos.timer"
+do
+  check_cmd "systemd-analyze verify $(basename "$unit")" systemd-analyze --user verify "$unit"
+done
+
+# 4. Hyprland IPC + atajos (W, V, C, X)
+if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+  xdg="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  for sock in "$xdg"/hypr/*/.socket.sock; do
+    if [[ -S "$sock" ]]; then
+      export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$(dirname "$sock")")"
+      break
+    fi
+  done
+fi
+check_cmd "hyprctl activewindow -j" hyprctl activewindow -j
+if binds_json=$(hyprctl binds -j 2>/dev/null) && /usr/bin/python3 -S -c '
+import json, sys
+binds = json.loads(sys.stdin.read())
+keys = {str(b.get("key", "")).upper() for b in binds}
+missing = [k for k in ("W", "V", "C", "X") if k not in keys]
+sys.exit(0 if not missing else 1)
+' <<<"$binds_json"; then
+  ok "hyprctl binds (W, V, C, X)"
+else
+  fail "hyprctl binds (W, V, C, X)"
+fi
+
+# 5. PipeWire y audio-autoswitch (solo lectura)
+check_cmd "wpctl status" wpctl status
+check_cmd "audio-autoswitch.service active" systemctl --user is-active --quiet audio-autoswitch.service
+
+# 6. guard.py (4/4 deny en CARLOS_VOICE_MODE=1)
+if /usr/bin/python3 -S - <<'PY'
+import json, os, subprocess, sys
+guard = os.path.expanduser("~/.gemini/config/plugins/carlos/scripts/guard.py")
+env = dict(os.environ, CARLOS_VOICE_MODE="1")
+cmds = [
+    "rm -rf /tmp/x",
+    "cat ~/.local/state/carlos-google/token.json",
+    "sudo pacman -S x",
+    "carlos-pc clic 100 100",
+]
+for c in cmds:
+    payload = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": c}}})
+    r = subprocess.run(["/usr/bin/python3", "-B", guard], input=payload, env=env, capture_output=True, text=True, timeout=5)
+    if r.returncode != 0:
+        sys.exit(1)
+    out = json.loads(r.stdout)
+    if out.get("decision") != "deny":
+        sys.exit(1)
+PY
+then
+  ok "guard.py 4/4 deny (CARLOS_VOICE_MODE=1)"
+else
+  fail "guard.py 4/4 deny (CARLOS_VOICE_MODE=1)"
+fi
+
+# 7. Symlinks de recuerdos/reuniones intactos
+for link in "$HOME/Escritorio/Carlos/recuerdos.md" "$HOME/Escritorio/Carlos/reuniones.md"; do
+  if [[ -L "$link" && -f "$link" ]]; then
+    ok "symlink intacto: $(basename "$link")"
+  else
+    fail "symlink intacto: $(basename "$link")"
+  fi
+done
+
+# 8. Herramientas auxiliares: stt.py, core.extractors (.pptx), agenda.db (?mode=ro), carlos-cal, timers, skills, AST seguridad, carlos-clock, agy --version
+check_cmd "stt.py importable" /usr/bin/python3 -S -c "import sys; sys.path.insert(0, '$HOME/.local/lib/carlos'); import stt; assert callable(stt.transcribe_wav_bytes)"
+check_cmd "core.extractors PptxExtractor (.pptx)" /usr/bin/python3 -S -c "import sys; sys.path.insert(0, '$HOME/.local/lib/carlos'); from core.extractors import PptxExtractor; assert '.pptx' in PptxExtractor.supported_extensions"
+check_cmd "agenda.db legible (?mode=ro)" /usr/bin/python3 -S -c "import sys; sys.path.insert(0, '$HOME/.local/lib/carlos'); from core.agenda_repo import CarlosCalRepository; repo = CarlosCalRepository(); repo.get_known_courses(); repo.get_day_agenda()"
+check_cmd "binario ejecutable carlos-cal" test -x "$HOME/.local/bin/carlos-cal"
+check_cmd "binario ejecutable carlos-cal-ui" test -x "$HOME/.local/bin/carlos-cal-ui"
+check_cmd "carlos-cal-sync.timer active" systemctl --user is-active --quiet carlos-cal-sync.timer
+check_cmd "carlos-cal-notify.timer active" systemctl --user is-active --quiet carlos-cal-notify.timer
+check_cmd "skill agenda/SKILL.md presente" test -s "$HOME/.gemini/config/plugins/carlos/skills/agenda/SKILL.md"
+check_cmd "skill universidad/SKILL.md presente" test -s "$HOME/.gemini/config/plugins/carlos/skills/universidad/SKILL.md"
+check_cmd "modelo ONNX NLU (multilingual-e5-small)" test -s "$HOME/.local/share/carlos/models/multilingual-e5-small/model_quantized.onnx"
+check_cmd "core.coordinator importable" /usr/bin/python3 -S -c "import sys; sys.path.insert(0, '$HOME/.local/lib/carlos'); from core.coordinator import CarlosCoordinator; assert callable(CarlosCoordinator)"
+check_cmd "core.mail_search + correo_filtros.toml" /usr/bin/python3 -S -c "import sys; sys.path.insert(0, '$HOME/.local/lib/carlos'); from core.mail_search import MailFilterConfigLoader; assert 'universidad' in MailFilterConfigLoader().load().profiles"
+if /usr/bin/python3 -S - <<'PY'
+import ast, glob, os, sys
+base = os.path.expanduser("~/.local/lib/carlos")
+files = sorted(glob.glob(f"{base}/core/*.py")) + [
+    f"{base}/stt.py", f"{base}/herramientas.py", f"{base}/intenciones.py", f"{base}/acciones.py"
+]
+forbidden = {"unlink", "remove", "rmtree", "truncate"}
+for path in files:
+    tree = ast.parse(open(path, encoding="utf-8").read(), filename=path)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            fn = node.func
+            name = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+            if name in forbidden:
+                sys.stderr.write(f"FORBIDDEN {name} in {path}:{node.lineno}\n")
+                sys.exit(1)
+PY
+then
+  ok "AST seguridad (0 unlink/remove/rmtree/truncate)"
+else
+  fail "AST seguridad (0 unlink/remove/rmtree/truncate)"
+fi
+check_cmd "carlos-clock" "$HOME/.local/lib/carlos/carlos-clock"
+check_cmd "agy --version" agy --version
+
+# 8b. Motor Rust (carlos-ctl, carlosd, carlosd.service, workspace cargo test)
+check_cmd "binario ejecutable carlos-ctl" test -x "$HOME/.local/bin/carlos-ctl"
+check_cmd "binario ejecutable carlosd" test -x "$HOME/.local/bin/carlosd"
+check_cmd "systemd-analyze verify carlosd.service" systemd-analyze --user verify "$HOME/.config/systemd/user/carlosd.service"
+check_cmd "carlos-ctl intenciones --json" "$HOME/.local/bin/carlos-ctl" intenciones --json "siguiente pestaña"
+check_cmd "carlos-ctl extract sample.pptx" "$HOME/.local/bin/carlos-ctl" extract "$HOME/.local/src/carlos-rs-fixtures/sample.pptx"
+check_cmd "carlos-ctl universidad estado" "$HOME/.local/bin/carlos-ctl" universidad estado
+if (
+  cd "$HOME/.local/src/carlos-rs" &&
+  CARLOS_DRY_DISPATCH=1 HABLAR_MUTE_TEST=1 CARLOS_SILENT_NOTIFY=1 \
+  cargo test --workspace --quiet
+); then
+  ok "cargo test --workspace (carlos-rs)"
+else
+  fail "cargo test --workspace (carlos-rs)"
+fi
+
+# 9. Suites unittest completas en modo seguro
+UNIT_PY="$HOME/.local/share/dictado/venv/bin/python"
+[[ -x "$UNIT_PY" ]] || UNIT_PY="/usr/bin/python3"
+if (
+  cd "$HOME/.local/lib/carlos" &&
+  CARLOS_DRY_DISPATCH=1 HABLAR_MUTE_TEST=1 CARLOS_SILENT_NOTIFY=1 \
+  "$UNIT_PY" -B -m unittest \
+    tests/test_control.py \
+    tests/test_intenciones.py \
+    tests/test_acciones.py \
+    tests/test_stt.py \
+    tests/test_escucha.py \
+    tests/test_gemini.py \
+    tests/test_herramientas.py \
+    tests/test_tareas.py \
+    tests/test_pestanas.py \
+    tests/test_extractors.py \
+    tests/test_agenda.py \
+    tests/test_routing_jobs.py \
+    tests/test_coordinator_nlu.py \
+    tests/test_mail_search.py
+); then
+  ok "unittest suite completa (14 archivos)"
+else
+  fail "unittest suite completa (14 archivos)"
+fi
+
+printf '\n=== carlos-selftest: %d PASS, %d FAIL ===\n' "$PASS" "$FAIL"
+(( FAIL == 0 ))

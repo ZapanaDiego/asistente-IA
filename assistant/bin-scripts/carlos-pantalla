@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# carlos-pantalla — captura de pantalla bajo pedido explícito para Carlos.
+# Uso: carlos-pantalla ventana|pantalla|todo|zona
+# Devuelve la ruta del PNG generado (permiso 600).
+set -uo pipefail
+umask 077
+
+MODE="${1:-ventana}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
+  wl=$(ls -1 "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null | grep -v '\.lock$' | head -n1 || true)
+  [[ -n "$wl" ]] && export WAYLAND_DISPLAY="${wl##*/}"
+fi
+if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" && -d "$XDG_RUNTIME_DIR/hypr" ]]; then
+  sig=$(ls -1t "$XDG_RUNTIME_DIR/hypr" 2>/dev/null | head -n1 || true)
+  [[ -n "$sig" ]] && export HYPRLAND_INSTANCE_SIGNATURE="$sig"
+fi
+OUTDIR="$XDG_RUNTIME_DIR/carlos-pantalla"
+mkdir -p "$OUTDIR"
+chmod 700 "$OUTDIR" 2>/dev/null || true
+
+SLOT_FILE="$OUTDIR/.slot"
+slot=0
+if [[ -f "$SLOT_FILE" ]]; then
+  read -r slot < "$SLOT_FILE" || slot=0
+fi
+[[ "$slot" =~ ^[0-9]+$ ]] || slot=0
+slot=$(( (slot % 10) + 1 ))
+printf '%d\n' "$slot" > "$OUTDIR/.slot.tmp" && mv -f "$OUTDIR/.slot.tmp" "$SLOT_FILE"
+printf -v OUT '%s/captura-%02d.png' "$OUTDIR" "$slot"
+
+die() { echo "carlos-pantalla: $*" >&2; exit 1; }
+command -v grim >/dev/null || die "falta grim"
+command -v hyprctl >/dev/null || die "falta hyprctl"
+
+case "$MODE" in
+  ventana)
+    geom=$(hyprctl activewindow -j 2>/dev/null | jq -r '"\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"' 2>/dev/null) || die "no pude obtener ventana activa"
+    [[ -n "$geom" && "$geom" != "null" ]] || die "sin ventana activa"
+    grim -g "$geom" "$OUT" || die "grim falló (ventana $geom)"
+    ;;
+  pantalla)
+    geom=$(hyprctl monitors -j 2>/dev/null | jq -r '.[] | select(.focused) | "\(.x),\(.y) \(.width)x\(.height)"' 2>/dev/null) || die "no pude obtener monitor enfocado"
+    [[ -n "$geom" ]] || die "sin monitor enfocado"
+    grim -g "$geom" "$OUT" || die "grim falló (pantalla $geom)"
+    ;;
+  todo)
+    grim "$OUT" || die "grim falló (todo)"
+    ;;
+  zona)
+    command -v slurp >/dev/null || die "falta slurp para zona"
+    geom=$(slurp 2>/dev/null) || die "selección cancelada"
+    [[ -n "$geom" ]] || die "selección vacía"
+    grim -g "$geom" "$OUT" || die "grim falló (zona $geom)"
+    ;;
+  *)
+    echo "uso: carlos-pantalla ventana|pantalla|todo|zona" >&2
+    exit 2
+    ;;
+esac
+
+chmod 600 "$OUT" 2>/dev/null || true
+[[ -s "$OUT" ]] || die "captura vacía"
+printf '%s\n' "$OUT"

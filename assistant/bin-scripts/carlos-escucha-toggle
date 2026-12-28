@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+UNIT="carlos-voz.service"
+STATE="${ASISTENTE_STATE:-$HOME/.local/state/asistente-voz}"
+STATE_FILE="$STATE/escucha.state.json"
+
+notify_toggle() {
+  [[ "${CARLOS_SILENT_NOTIFY:-0}" == "1" ]] && return 0
+  if (( $# >= 2 )); then
+    notify-send -a Carlos "$1" "$2" >/dev/null 2>&1 || true
+  else
+    notify-send -a Carlos "$1" >/dev/null 2>&1 || true
+  fi
+}
+
+write_state_off() {
+  mkdir -p "$STATE"
+  local tmp="$STATE_FILE.tmp"
+  printf '{"estado":"apagado","motivo":"toggle_off"}\n' > "$tmp"
+  chmod 600 "$tmp" 2>/dev/null || true
+  mv -f "$tmp" "$STATE_FILE"
+}
+
+is_active() {
+  systemctl --user is-active --quiet "$UNIT"
+}
+
+stop_unit() {
+  systemctl --user stop "$UNIT" >/dev/null 2>&1 || true
+  # Espera breve para confirmar que pw-record de escucha no quede colgado
+  for _ in 1 2 3 4 5; do
+    is_active || break
+    sleep 0.1
+  done
+  write_state_off
+  notify_toggle 'Escucha apagada'
+}
+
+start_unit() {
+  if systemctl --user start "$UNIT"; then
+    notify_toggle 'Escucha activada' 'Di «Oye, Carlos» para dar una orden.'
+  else
+    notify_toggle 'No se pudo activar la escucha'
+    return 1
+  fi
+}
+
+cmd="${1:-toggle}"
+case "$cmd" in
+  toggle)
+    if is_active; then
+      stop_unit
+    else
+      start_unit
+    fi
+    ;;
+  on|start)
+    if is_active; then
+      notify_toggle 'Escucha ya activa'
+    else
+      start_unit
+    fi
+    ;;
+  off|stop)
+    stop_unit
+    ;;
+  status)
+    if is_active; then
+      if [[ -r "$STATE_FILE" ]]; then
+        cat "$STATE_FILE"
+      else
+        printf '{"estado":"espera"}\n'
+      fi
+    else
+      printf '{"estado":"apagado"}\n'
+    fi
+    ;;
+  *)
+    printf 'Uso: carlos-escucha-toggle {toggle|on|off|status}\n' >&2
+    exit 2
+    ;;
+esac

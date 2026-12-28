@@ -1,0 +1,5 @@
+#!/bin/sh
+if [ "${CARLOS_ENGINE:-rust}" = "rust" ] && [ -x "$HOME/.local/bin/carlos-ctl" ]; then
+  exec "$HOME/.local/bin/carlos-ctl" tabs-host
+fi
+exec /usr/bin/python3 -B "$HOME/.local/lib/carlos/pestanas.py"

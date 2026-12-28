@@ -1,0 +1,21 @@
+[package]
+name = "carlos-cal-sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "carlos-cal-sync"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+carlos-cal-core = { workspace = true, features = ["config", "ics", "spanish-parse"] }
+chrono.workspace = true
+clap.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true

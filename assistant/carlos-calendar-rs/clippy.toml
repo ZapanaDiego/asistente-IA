@@ -1,0 +1,6 @@
+disallowed-methods = [
+    { path = "std::fs::remove_file", reason = "PROHIBIDO: usar escritura atómica .tmp + std::fs::rename." },
+    { path = "std::fs::remove_dir", reason = "PROHIBIDO: no eliminar directorios." },
+    { path = "std::fs::remove_dir_all", reason = "PROHIBIDO: no eliminar árboles de directorios." },
+    { path = "std::fs::File::set_len", reason = "PROHIBIDO: no truncar archivos existentes con set_len." },
+]

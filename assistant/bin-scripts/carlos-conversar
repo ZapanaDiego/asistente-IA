@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Entrega frases completas de OpenCode a la voz local por ACP."""
+import json
+import os
+from pathlib import Path
+import re
+import select
+import subprocess
+import sys
+import time
+
+OPENCODE = "opencode"
+VOICE = Path.home() / ".local/bin/hablar"
+LIMIT = 1100
+SENTENCE = re.compile(r"[.!?](?=\s|$)")
+ABBREVIATION = re.compile(r"\b(sr|sra|dr|dra|etc|ej|p)\.$", re.IGNORECASE)
+
+
+class ACP:
+    def __init__(self, deadline):
+        self.deadline = deadline
+        self.process = subprocess.Popen([OPENCODE, "acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.DEVNULL)
+        self.lines = bytearray()
+        self.request = 0
+
+    def send(self, **message):
+        self.process.stdin.write(json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False).encode() + b"\n")
+        self.process.stdin.flush()
+
+    def receive(self):
+        fd = self.process.stdout.fileno()
+        while b"\n" not in self.lines:
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
+                raise TimeoutError("OpenCode tardó demasiado")
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                raise RuntimeError("OpenCode cerró la conexión")
+            self.lines.extend(chunk)
+        line, _, self.lines = self.lines.partition(b"\n")
+        return json.loads(line)
+
+    def call(self, method, params, on_update=None):
+        self.request += 1
+        current = self.request
+        self.send(id=current, method=method, params=params)
+        while True:
+            message = self.receive()
+            if message.get("id") == current:
+                if "error" in message:
+                    raise RuntimeError("OpenCode rechazó " + method)
+                return message.get("result", {})
+            if "id" in message:
+                self.send(id=message["id"], error={"code": -32601, "message": "Operación no disponible"})
+            if on_update and message.get("method") == "session/update":
+                on_update(message.get("params", {}))
+
+    def close(self):
+        self.process.stdin.close()
+        try:
+            self.process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+        self.process.stdout.close()
+
+
+class Speech:
+    def __init__(self, state):
+        self.state = state
+        self.voice = None
+        self.answer = ""
+        self.pending = ""
+        self.spoken = 0
+
+    def add(self, chunk):
+        self.answer += chunk
+        self.pending += chunk
+        while True:
+            end = next((m.end() for m in SENTENCE.finditer(self.pending)
+                        if m.end() < len(self.pending) and
+                        not ABBREVIATION.search(self.pending[:m.end()])), 0)
+            if not end:
+                break
+            sentence, self.pending = self.pending[:end], self.pending[end:]
+            self.say(sentence)
+
+    def prepare(self):
+        if self.voice is None:
+            self.voice = subprocess.Popen([VOICE, "--stream"], stdin=subprocess.PIPE, text=True)
+
+    def say(self, sentence):
+        left = LIMIT - self.spoken
+        if left <= 0 or not sentence.strip():
+            return
+        sentence = sentence.strip()
+        if len(sentence) > left:
+            sentence = sentence[:left].rsplit(" ", 1)[0]
+        clean = subprocess.run([VOICE, "clean", sentence], text=True, capture_output=True,
+                               check=True, timeout=5).stdout.strip()
+        if not clean:
+            return
+        self.prepare()
+        if not self.spoken:
+            notice = self.state / "notice.id"
+            old = notice.read_text().strip() if notice.is_file() else ""
+            replace = ["-r", old] if old.isdigit() else []
+            sent = subprocess.run(["notify-send", "-a", "Carlos", "-p", "-t", "0", *replace,
+                                   "Carlos · Respondiendo", "Hablando…"],
+                                  capture_output=True, text=True, check=False, timeout=3)
+            if sent.stdout.strip().isdigit():
+                notice.write_text(sent.stdout.strip())
+        self.voice.stdin.write(clean + "\n")
+        self.voice.stdin.flush()
+        self.spoken += len(clean)
+
+    def finish(self):
+        if self.voice is None:
+            return False
+        try:
+            self.voice.stdin.close()
+        except BrokenPipeError:
+            pass
+        if not self.spoken:
+            self.voice.terminate()
+        try:
+            return self.voice.wait(timeout=90 if self.spoken else 3) == 0
+        except subprocess.TimeoutExpired:
+            self.voice.terminate()
+            try:
+                self.voice.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.voice.kill()
+                self.voice.wait()
+            return False
+
+
+def main():
+    model, _, effort = sys.argv[1].partition("#")
+    state = Path(sys.argv[2])
+    prompt = sys.stdin.read()
+    speech = Speech(state)
+    acp = None
+    completed = False
+    session = None
+    try:
+        acp = ACP(time.monotonic() + 50)
+        acp.call("initialize", {"protocolVersion": 1, "clientCapabilities": {}})
+        info = acp.call("session/new", {"cwd": str(Path.home()), "mcpServers": []})
+        session = info["sessionId"]
+        if re.fullmatch(r"ses_[A-Za-z0-9]+", session):
+            (state / "pending" / session).touch()
+        options = {"mode": "carlos-conversacion", "model": model}
+        if effort:
+            options["effort"] = effort
+        for key, value in options.items():
+            acp.call("session/set_config_option", {"sessionId": session, "configId": key, "value": value})
+
+        def update(params):
+            if params.get("sessionId") != session:
+                return
+            event = params.get("update", {})
+            content = event.get("content", {})
+            if event.get("sessionUpdate") == "agent_message_chunk" and content.get("type") == "text":
+                speech.add(content["text"])
+
+        speech.prepare()
+        result = acp.call("session/prompt", {"sessionId": session, "prompt": [{"type": "text", "text": prompt}]}, update)
+        completed = result.get("stopReason") == "end_turn" and bool(speech.answer.strip())
+        if completed:
+            speech.say(speech.pending)
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
+        print(f"Conversación por eventos: {type(exc).__name__}", file=sys.stderr)
+        completed = False
+    finally:
+        if acp:
+            try:
+                if session:
+                    acp.deadline = time.monotonic() + 2
+                    acp.call("session/close", {"sessionId": session})
+            except (OSError, ValueError, RuntimeError):
+                pass
+            acp.close()
+        played = speech.finish()
+    if completed and played:
+        print(speech.answer.strip())
+        return 0
+    return 3 if speech.spoken else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

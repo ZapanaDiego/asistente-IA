@@ -1,0 +1,14 @@
+[package]
+name = "carlos-audio"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+carlos-types.workspace = true
+carlos-control.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rustfft.workspace = true
+ureq.workspace = true
+libc.workspace = true
+regex.workspace = true

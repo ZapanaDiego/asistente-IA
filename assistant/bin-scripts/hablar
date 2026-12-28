@@ -1,0 +1,364 @@
+#!/usr/bin/env bash
+# hablar — lectura en voz alta 100% local (Piper) de la última respuesta de OpenCode
+#
+#   hablar "texto"        lee el texto
+#   hablar --file F       lee el contenido de un archivo
+#   hablar --stdin        lee lo que venga por stdin
+#   hablar --last         lee la última respuesta de OpenCode (API local)
+#   hablar clean "texto"  muestra el texto filtrado, sin hablar
+#   hablar stop           corta la lectura en curso
+#
+set -uo pipefail
+
+PATH="/usr/local/bin:/usr/bin:/bin:$HOME/.local/bin:$PATH"
+export PATH
+
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+STATE="${HABLAR_STATE:-$HOME/.local/state/voz}"
+VOICE="${HABLAR_VOICE:-es_ES-sharvard-medium}"
+SPEAKER_ID="${HABLAR_SPEAKER_ID:-}"
+if [ -z "$SPEAKER_ID" ]; then
+  case "$VOICE" in
+    es_ES-sharvard-medium) SPEAKER_ID=1 ;;
+    *) SPEAKER_ID=0 ;;
+  esac
+fi
+VOICE_DIR="${HABLAR_VOICE_DIR:-$HOME/.local/share/dictado/voices}"
+MODEL="$VOICE_DIR/$VOICE.onnx"
+PIPER="${HABLAR_PIPER:-$HOME/.local/share/dictado/venv/bin/piper}"
+MAX_CHARS="${HABLAR_MAX_CHARS:-1200}"
+LOG="$STATE/voz.log"
+PIDFILE="$STATE/play.pid"
+TXT="$STATE/lectura.txt"
+
+mkdir -p "$STATE" 2>/dev/null
+
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG" 2>/dev/null; }
+notify() {
+  [[ "${CARLOS_SILENT_NOTIFY:-0}" == "1" ]] && return 0
+  notify-send -a "Voz" -i audio-speakers "$1" "$2" 2>/dev/null || true
+}
+
+# --- gate: solo si el TUI de OpenCode está abierto ---------------------------
+
+pid_is_tui() {
+  local pid="$1" args first base
+  args=$(ps -o args= -p "$pid" 2>/dev/null) || return 1
+  [ -n "$args" ] || return 1
+  first="${args%% *}"
+  base="$(basename -- "$first" 2>/dev/null)"
+  [ "$base" = "opencode" ] || return 1
+  case " $args " in
+    *" serve "*|*" --service "*) return 1 ;;
+  esac
+  return 0
+}
+
+opencode_tui_running() {
+  local p
+  for p in $(pgrep -x opencode 2>/dev/null); do
+    pid_is_tui "$p" && return 0
+  done
+  return 1
+}
+
+# --- filtro de texto ---------------------------------------------------------
+
+filter_text() {
+  MAX_CHARS="$MAX_CHARS" python3 -c '
+import os, re, sys
+
+text = sys.stdin.read()
+limit = int(os.environ.get("MAX_CHARS", "1200"))
+
+text = re.sub(r"```.*?```", " bloque de código. ", text, flags=re.S)
+text = re.sub(r"~~~.*?~~~", " bloque de código. ", text, flags=re.S)
+text = re.sub(r"`[^`\n]+`", " ", text)
+text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+text = re.sub(r"https?://\S+", " ", text)
+text = re.sub(r"(?m)^\s{0,3}#{1,6}\s*", "", text)
+text = re.sub(r"(?m)^\s*[-*+]\s+", "", text)
+text = re.sub(r"(?m)^\s*\d+\.\s+", "", text)
+text = re.sub(r"(?m)^\s*\|.*\|\s*$", " ", text)
+text = re.sub(r"(?m)^\s*[-=]{3,}\s*$", " ", text)
+text = re.sub(r"[*_~>#|]+", " ", text)
+text = re.sub(r"[^\w\s.,;:!?¡¿()\x27\"%$€-]", " ", text, flags=re.U)
+text = re.sub(r"\s+", " ", text).strip()
+
+if len(text) > limit:
+    cut = text[:limit]
+    end = max(cut.rfind(". "), cut.rfind("? "), cut.rfind("! "), cut.rfind("; "))
+    text = (cut[: end + 1] if end > limit * 0.4 else cut.rsplit(" ", 1)[0]) + " …"
+
+print(text)
+'
+}
+
+# --- voz ---------------------------------------------------------------------
+
+stop_playback() {
+  if [ -f "$PIDFILE" ]; then
+    local pid
+    pid=$(cat "$PIDFILE" 2>/dev/null || true)
+    if [ -n "$pid" ]; then
+      kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+    fi
+    rm -f "$PIDFILE"
+  fi
+  pkill -f "piper -m $MODEL" 2>/dev/null || true
+  rm -f "$TXT"
+  return 0
+}
+
+is_playing() {
+  [ -f "$PIDFILE" ] || return 1
+  local pid
+  pid=$(cat "$PIDFILE" 2>/dev/null) || return 1
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+# Conserva el PCM completo. Mide su llegada a la salida de audio.
+first_pcm() {
+  if [[ ( ! "${HABLAR_METRIC_BASE_MS:-}" =~ ^[0-9]+$ || -z "${HABLAR_METRIC_LOG:-}" ) && -z "${CARLOS_TRACE_FILE:-}" ]]; then
+    cat
+    return
+  fi
+  python3 -c '
+import json, os, sys, time
+
+def emit_trace(evento, monotonic_ms):
+    trace_file = os.environ.get("CARLOS_TRACE_FILE")
+    if not trace_file:
+        return
+    try:
+        event = {
+            "req_id": os.environ.get("CARLOS_TRACE_ID", ""),
+            "modo": os.environ.get("CARLOS_TRACE_MODE", ""),
+            "ruta": os.environ.get("CARLOS_TRACE_ROUTE", ""),
+            "perfil_energia": os.environ.get("CARLOS_TRACE_PROFILE", ""),
+            "evento": evento, "monotonic_ms": monotonic_ms, "resultado": "ok",
+        }
+        with open(trace_file, "a") as trace:
+            print(json.dumps(event), file=trace)
+    except OSError:
+        pass
+
+src, dst = sys.stdin.buffer, sys.stdout.buffer
+chunk = src.read1(4096)
+if chunk:
+    monotonic_ms = time.monotonic_ns() // 1_000_000
+    base_ms = os.environ.get("HABLAR_METRIC_BASE_MS", "")
+    metric_log = os.environ.get("HABLAR_METRIC_LOG", "")
+    if base_ms.isdigit() and metric_log:
+        clock_ms = monotonic_ms if os.environ.get("HABLAR_METRIC_CLOCK") == "monotonic" else time.time_ns() // 1_000_000
+        elapsed = clock_ms - int(base_ms)
+        try:
+            with open(metric_log, "a") as log:
+                print(time.strftime("%F %T"), "audio listo para reproducir:", elapsed, "ms desde stop/ask", file=log)
+        except OSError:
+            pass
+    emit_trace("primer_pcm", monotonic_ms)
+    while chunk:
+        dst.write(chunk)
+        dst.flush()
+        chunk = src.read1(4096)
+    emit_trace("ultimo_pcm", time.monotonic_ns() // 1_000_000)
+  '
+}
+export -f first_pcm
+
+speak() {
+  local raw="$1" text
+  text=$(printf '%s' "$raw" | filter_text)
+  if [ -z "$text" ]; then
+    notify "Voz" "No hay texto legible para leer."
+    return 3
+  fi
+
+  shopt -s nocasematch
+  if [[ "$text" =~ ^(bloque de c[oó]digo[.]?[[:space:]]*)+$ ]]; then
+    shopt -u nocasematch
+    notify "Voz" "La respuesta es solo código; no hay nada para leer."
+    return 3
+  fi
+  shopt -u nocasematch
+
+  if [ ! -x "$PIPER" ]; then
+    notify "Voz" "Falta Piper ($PIPER)."
+    return 1
+  fi
+  if [ ! -s "$MODEL" ]; then
+    notify "Voz" "Falta la voz ($MODEL)."
+    return 1
+  fi
+
+  stop_playback
+  printf '%s' "$text" >"$TXT"
+
+  local rate="${HABLAR_RATE:-}" length_scale="${HABLAR_LENGTH_SCALE:-1}" pid rc
+  [ -n "$rate" ] || rate=$(jq -r '.audio.sample_rate // 22050' "$VOICE_DIR/$VOICE.onnx.json" 2>/dev/null)
+  [ -n "$rate" ] && [ "$rate" != "null" ] || rate=22050
+
+  log "speak: ${#text} chars voice=$VOICE speaker=$SPEAKER_ID rate=$rate length_scale=$length_scale"
+  if [[ "${HABLAR_MUTE_TEST:-0}" == "1" ]]; then
+    setsid bash -o pipefail -c '
+        cat "$1" | "$2" -m "$3" -s "$7" --length-scale "$6" --output-raw 2>>"$4" \
+          | first_pcm | LC_NUMERIC=C pw-play -a --volume 0 --rate "$5" --channels 1 --format s16 - >>"$4" 2>&1
+      ' _ "$TXT" "$PIPER" "$MODEL" "$LOG" "$rate" "$length_scale" "$SPEAKER_ID" >/dev/null 2>&1 &
+  else
+    setsid bash -o pipefail -c '
+        cat "$1" | "$2" -m "$3" -s "$7" --length-scale "$6" --output-raw 2>>"$4" \
+          | first_pcm | pw-play -a --rate "$5" --channels 1 --format s16 - >>"$4" 2>&1
+      ' _ "$TXT" "$PIPER" "$MODEL" "$LOG" "$rate" "$length_scale" "$SPEAKER_ID" >/dev/null 2>&1 &
+  fi
+
+  pid=$!
+  printf '%s' "$pid" >"$PIDFILE"
+  trap 'kill -- "-$pid" 2>/dev/null || true' INT TERM
+  wait "$pid" 2>/dev/null
+  rc=$?
+  trap - INT TERM
+  rm -f "$PIDFILE" "$TXT"
+  log "speak: fin rc=$rc"
+  return $rc
+}
+
+speak_fifo() {
+  local fifo="$1" rate length_scale pid rc
+  { [ "$fifo" = - ] || [ -p "$fifo" ]; } && [ -x "$PIPER" ] && [ -s "$MODEL" ] || return 1
+  stop_playback
+  rate=$(jq -r '.audio.sample_rate // 22050' "$VOICE_DIR/$VOICE.onnx.json" 2>/dev/null)
+  [ -n "$rate" ] && [ "$rate" != "null" ] || rate=22050
+  length_scale="${HABLAR_LENGTH_SCALE:-1}"
+  log "speak fifo: precargando voz=$VOICE speaker=$SPEAKER_ID"
+  if [[ "${HABLAR_MUTE_TEST:-0}" == "1" ]]; then
+    setsid bash -o pipefail -c '
+        cat "$1" | "$2" -m "$3" -s "$7" --length-scale "$6" --output-raw 2>>"$4" \
+          | first_pcm | LC_NUMERIC=C pw-play -a --volume 0 --rate "$5" --channels 1 --format s16 - >>"$4" 2>&1
+      ' _ "$fifo" "$PIPER" "$MODEL" "$LOG" "$rate" "$length_scale" "$SPEAKER_ID" <&0 >/dev/null 2>&1 &
+  else
+    setsid bash -o pipefail -c '
+        cat "$1" | "$2" -m "$3" -s "$7" --length-scale "$6" --output-raw 2>>"$4" \
+          | first_pcm | pw-play -a --rate "$5" --channels 1 --format s16 - >>"$4" 2>&1
+      ' _ "$fifo" "$PIPER" "$MODEL" "$LOG" "$rate" "$length_scale" "$SPEAKER_ID" <&0 >/dev/null 2>&1 &
+  fi
+  pid=$!
+  printf '%s' "$pid" >"$PIDFILE"
+  trap 'kill -- "-$pid" 2>/dev/null || true' INT TERM
+  wait "$pid" 2>/dev/null
+  rc=$?
+  trap - INT TERM
+  rm -f "$PIDFILE"
+  log "speak fifo: fin rc=$rc"
+  return "$rc"
+}
+
+# --- última respuesta de OpenCode --------------------------------------------
+
+api() { opencode api get "$1" 2>/dev/null; }
+
+last_session_id() {
+  local active id
+  active=$(api /api/session/active)
+  id=$(printf '%s' "$active" | jq -r '.data // {} | keys | first // empty' 2>/dev/null)
+  if [ -n "$id" ]; then
+    printf '%s' "$id"
+    return 0
+  fi
+  api "/api/session?limit=10" \
+    | jq -r '.data | sort_by((.time.viewed // 0), (.time.updated // 0)) | last | .id // empty' 2>/dev/null
+}
+
+last_assistant_text() {
+  local sid="$1"
+  [ -n "$sid" ] || return 1
+  api "/api/session/$sid/message" \
+    | jq -r '[.data[] | select(.type == "assistant")
+              | [.content[]? | select(.type == "text") | .text] | join("\n")]
+             | map(select(length > 0)) | last // empty' 2>/dev/null
+}
+
+speak_last() {
+  local carlos_last="$HOME/.local/state/asistente-voz/ultima-respuesta.txt"
+  if [ -s "$carlos_last" ]; then
+    local ctext
+    ctext=$(cat "$carlos_last")
+    if [ -n "$ctext" ]; then
+      log "last: asistente-voz chars=${#ctext}"
+      speak "$ctext"
+      return $?
+    fi
+  fi
+
+  if ! opencode_tui_running; then
+    notify "Voz" "No hay respuesta reciente de Carlos ni OpenCode abierto."
+    return 3
+  fi
+
+  local sid text
+  sid=$(last_session_id)
+  if [ -z "$sid" ]; then
+    notify "Voz" "No encontré una sesión de OpenCode."
+    return 1
+  fi
+
+  text=$(last_assistant_text "$sid")
+  if [ -z "$text" ]; then
+    notify "Voz" "No hay una respuesta para leer."
+    return 1
+  fi
+
+  log "last: session=$sid chars=${#text}"
+  speak "$text"
+}
+
+# --- subcomandos -------------------------------------------------------------
+
+usage() {
+  cat <<'EOF'
+uso: hablar {TEXTO | --file F | --stdin | --last | clean TEXTO | stop}
+EOF
+}
+
+cmd_clean() {
+  printf '%s' "${1:-}" | filter_text
+  echo
+}
+
+case "${1:-}" in
+  stop)
+    stop_playback
+    ;;
+  --last|last)
+    if is_playing; then
+      stop_playback
+      log "last: detenido por el atajo"
+    else
+      speak_last
+    fi
+    ;;
+  --file)
+    [ -n "${2:-}" ] || { usage >&2; exit 2; }
+    speak "$(cat "$2")"
+    ;;
+  --stdin)
+    speak "$(cat)"
+    ;;
+  --stream)
+    speak_fifo -
+    ;;
+  --fifo)
+    [ -n "${2:-}" ] || { usage >&2; exit 2; }
+    speak_fifo "$2"
+    ;;
+  clean)
+    cmd_clean "${2:-}"
+    ;;
+  ""|-h|--help|help)
+    usage
+    [ -z "${1:-}" ] && exit 2
+    ;;
+  *)
+    speak "$1"
+    ;;
+esac

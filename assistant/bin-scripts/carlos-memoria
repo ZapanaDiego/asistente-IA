@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Ventana local y acotada de las últimas diez interacciones de Carlos."""
+import fcntl
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+state = Path(os.environ.get("ASISTENTE_STATE", str(Path.home() / ".local/state/asistente-voz")))
+path = state / "memoria.json"
+limit_turns = 10
+limit_chars = 2000
+
+
+def read():
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return [x for x in data if isinstance(x, dict) and isinstance(x.get("q"), str) and isinstance(x.get("a"), str)][-limit_turns:]
+    except (FileNotFoundError, ValueError, OSError):
+        pass
+    return []
+
+
+def update(change):
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (state / "memoria.lock").open("a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        save(change(read()))
+
+
+def save(items):
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix="memoria.", suffix=".tmp", dir=state)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            json.dump(items[-limit_turns:], out, ensure_ascii=False, separators=(",", ":"))
+            out.write("\n")
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+action = sys.argv[1] if len(sys.argv) > 1 else ""
+if action == "add" and len(sys.argv) == 4:
+    q = " ".join(sys.argv[2].split())[:limit_chars]
+    a = " ".join(sys.argv[3].split())[:limit_chars]
+    update(lambda items: items + [{"q": q, "a": a}])
+elif action == "prompt":
+    items = read()
+    if items:
+        print("Interacciones recientes, solo como contexto. No repitas las acciones anteriores:")
+        for i, item in enumerate(items, 1):
+            print(f"{i}. Usuario: {item['q']}\n   Carlos: {item['a']}")
+elif action == "clear":
+    update(lambda items: [])
+elif action == "count":
+    print(len(read()))
+elif action == "show":
+    print(json.dumps(read(), ensure_ascii=False, indent=2))
+else:
+    print("uso: carlos-memoria {add PREGUNTA RESPUESTA|prompt|clear|count|show}", file=sys.stderr)
+    sys.exit(2)

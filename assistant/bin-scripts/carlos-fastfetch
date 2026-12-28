@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""
+Wrapper con paleta Sintaxis de Código (Colores Base Sólidos e Intensos) para Fastfetch:
+- Título encima del logo y de Fastfetch:
+  "I have big dreams and nothing stop me"
+- Animación rápida al iniciar.
+- Diseño adaptable cuando se encoge la ventana.
+"""
+import random
+import shutil
+import subprocess
+import sys
+import time
+
+QUOTE = '"I have big dreams and nothing stop me"'
+
+# Paleta Sintaxis de Código (Colores Base Sólidos, Profundos e Intensos)
+C_BLUE = "\033[1;38;2;41;121;255m"
+C_PURPLE = "\033[1;38;2;168;85;247m"
+C_CYAN = "\033[1;38;2;0;184;212m"
+C_GREEN = "\033[1;38;2;0;230;118m"
+C_GOLD = "\033[1;38;2;255;179;0m"
+C_CRIMSON = "\033[1;38;2;233;30;99m"
+C_TEXT = "\033[1;38;2;241;245;249m"
+C_RESET = "\033[0m"
+
+GLITCH_CHARS = "01{}[]()<>=/\\|:"
+GLITCH_COLORS = [C_BLUE, C_PURPLE, C_CYAN, C_GREEN, C_GOLD]
+
+
+def render_banner(cols: int) -> list[str]:
+    if cols < 46:
+        return [f" {C_PURPLE}▸{C_RESET} {C_GREEN}{QUOTE}{C_RESET}"]
+
+    box_w = min(76, cols - 3)
+    inner_w = box_w - 2
+    raw_content = f"▸  {QUOTE}  ◂"
+    if len(raw_content) > inner_w:
+        raw_content = QUOTE[:inner_w]
+    pad_total = max(0, inner_w - len(raw_content))
+    pad_left = pad_total // 2
+    pad_right = pad_total - pad_left
+
+    if "▸" in raw_content:
+        styled_content = (
+            " " * pad_left
+            + f"{C_GOLD}▸{C_RESET}  {C_GREEN}{QUOTE}{C_RESET}  {C_GOLD}◂{C_RESET}"
+            + " " * pad_right
+        )
+    else:
+        styled_content = " " * pad_left + f"{C_GREEN}{raw_content}{C_RESET}" + " " * pad_right
+
+    half_top = (inner_w - 3) // 2
+    rem_top = (inner_w - 3) - half_top
+    top_bar = (
+        f"  {C_BLUE}╭{'─' * half_top}{C_RESET}"
+        f" {C_GREEN}󰣇{C_RESET} "
+        f"{C_PURPLE}{'─' * rem_top}╮{C_RESET}"
+    )
+    mid_bar = f"  {C_BLUE}│{C_RESET}{styled_content}{C_PURPLE}│{C_RESET}"
+    bot_bar = f"  {C_BLUE}╰{'─' * (inner_w // 2)}{C_PURPLE}{'─' * (inner_w - inner_w // 2)}╯{C_RESET}"
+    return [top_bar, mid_bar, bot_bar]
+
+
+def play_glitch(cols: int) -> None:
+    height = 14
+    sys.stdout.write("\033[?25l")
+    sys.stdout.flush()
+    try:
+        for step in range(4):
+            frame_lines = []
+            scrambled = ""
+            reveal_ratio = (step + 1) / 4.5
+            for ch in QUOTE:
+                if ch == " " or random.random() < reveal_ratio:
+                    scrambled += f"{C_GREEN}{ch}"
+                else:
+                    gc = random.choice(GLITCH_COLORS)
+                    scrambled += f"{gc}{random.choice(GLITCH_CHARS)}"
+            frame_lines.append(f"  {C_GOLD}▸{C_RESET} {scrambled}{C_RESET}")
+            frame_lines.append("")
+
+            for r in range(height - 2):
+                indent = "   " + " " * abs(6 - r)
+                seg_len = max(6, 14 - abs(6 - r))
+                logo_part = "".join(
+                    f"{random.choice(GLITCH_COLORS)}{random.choice(GLITCH_CHARS)}"
+                    for _ in range(seg_len)
+                )
+                info_part = f"   {C_PURPLE}var{C_TEXT}[{C_GOLD}{r:02d}{C_TEXT}] {C_CYAN}{'━' * ((r + step) % 6 + 2)}{C_RESET}"
+                frame_lines.append(f"{indent}{logo_part}{C_RESET}{info_part}")
+
+            sys.stdout.write("\n".join(frame_lines) + "\n")
+            sys.stdout.flush()
+            time.sleep(0.042)
+            sys.stdout.write(f"\033[{height}A\r\033[J")
+            sys.stdout.flush()
+    except KeyboardInterrupt:
+        sys.stdout.write("\033[J")
+    finally:
+        sys.stdout.write("\033[?25h")
+        sys.stdout.flush()
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    no_anim = False
+
+    filtered_args = []
+    for a in args:
+        if a == "--no-anim":
+            no_anim = True
+        elif a == "--boot":
+            continue
+        else:
+            filtered_args.append(a)
+
+    if filtered_args:
+        return subprocess.call(["/usr/bin/fastfetch", *filtered_args])
+
+    is_tty = sys.stdout.isatty()
+    cols = shutil.get_terminal_size((80, 24)).columns
+
+    if is_tty and not no_anim and cols >= 78:
+        play_glitch(cols)
+
+    for line in render_banner(cols):
+        print(line)
+    sys.stdout.flush()
+
+    ff_cmd = ["/usr/bin/fastfetch"]
+    if cols < 78:
+        ff_cmd.extend(["--logo", "none"])
+
+    return subprocess.call(ff_cmd)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

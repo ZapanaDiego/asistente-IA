@@ -1,0 +1,13 @@
+[package]
+name = "carlos-ai"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+carlos-types.workspace = true
+carlos-control.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+sha2.workspace = true
+libc.workspace = true

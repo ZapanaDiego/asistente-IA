@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# carlos-documento — extracción de texto y transcripción para Carlos.
+# Uso: carlos-documento texto <archivo> | video <archivo>
+set -uo pipefail
+
+cmd="${1:-}"; f="${2:-}"
+[[ -n "$cmd" && -n "$f" ]] || { echo "uso: carlos-documento texto|video <archivo>" >&2; exit 2; }
+[[ -f "$f" ]] || { echo "carlos-documento: no existe: $f" >&2; exit 1; }
+
+texto() {
+  local file="$1" ext="${1##*.}" lower
+  lower=$(printf '%s' "$ext" | tr '[:upper:]' '[:lower:]')
+  case "$lower" in
+    txt|md|markdown|csv|log|json|js|ts|py|html|css|toml|yaml|yml)
+      cat "$file"
+      ;;
+    pdf)
+      if command -v pdftotext >/dev/null; then
+        pdftotext -layout "$file" - || exit 1
+      else
+        echo "carlos-documento: falta pdftotext" >&2; exit 1
+      fi
+      ;;
+    docx|odt)
+      if [[ "${CARLOS_ENGINE:-rust}" == "rust" && -x "$HOME/.local/bin/carlos-ctl" ]]; then
+        "$HOME/.local/bin/carlos-ctl" extract "$file" || exit 1
+        return 0
+      fi
+      python3 - "$file" <<'PY'
+import sys, zipfile, xml.etree.ElementTree as ET
+path = sys.argv[1]
+try:
+    z = zipfile.ZipFile(path)
+except Exception as e:
+    print(f"no pude abrir {path}: {e}", file=sys.stderr); sys.exit(1)
+# docx: word/document.xml, odt: content.xml
+for name in ("word/document.xml", "content.xml"):
+    if name in z.namelist():
+        data = z.read(name)
+        break
+else:
+    print("formato office sin document.xml/content.xml", file=sys.stderr); sys.exit(1)
+ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+      "text": "urn:oasis:names:tc:opendocument:xmlns:text:1.0"}
+root = ET.fromstring(data)
+paras = []
+# docx: w:p / w:t ; odt: text:p
+for p in root.iter():
+    if p.tag.endswith("}p"):
+        parts = [n.text for n in p.iter() if n.tag.endswith("}t") or n.tag.endswith("}span") or n.tag.endswith("}p")]
+        # odt text:p contiene texto directo + text:span
+        t = "".join(x for x in parts if x)
+        if not t.strip():
+            # fallback: texto directo del nodo
+            t = "".join(p.itertext())
+        if t.strip():
+            paras.append(t.strip())
+if not paras:
+    paras = [" ".join(root.itertext()).strip()]
+print("\n\n".join(paras))
+PY
+      ;;
+    pptx)
+      if [[ "${CARLOS_ENGINE:-rust}" == "rust" && -x "$HOME/.local/bin/carlos-ctl" ]]; then
+        "$HOME/.local/bin/carlos-ctl" extract "$file" || exit 1
+      else
+        python3 -S "$HOME/.local/lib/carlos/core/extractors.py" "$file" || exit 1
+      fi
+      ;;
+    *)
+      # intento genérico: si es texto, cat; si no, pdftotext
+      if head -c 512 "$file" | grep -Iq .; then cat "$file"; else pdftotext -layout "$file" -; fi
+      ;;
+  esac
+}
+
+video() {
+  local file="$1"
+  local MODEL="${ASISTENTE_WHISPER_MODEL:-$HOME/.local/share/dictado/models/ggml-small-q5_1.bin}"
+  local VAD="$HOME/.local/share/dictado/models/ggml-silero-v5.1.2.bin"
+  [[ -s "$MODEL" ]] || { echo "carlos-documento: falta modelo whisper" >&2; exit 1; }
+  command -v ffmpeg >/dev/null || { echo "carlos-documento: falta ffmpeg" >&2; exit 1; }
+  command -v whisper-cli >/dev/null || { echo "carlos-documento: falta whisper-cli" >&2; exit 1; }
+  local tmp
+  tmp=$(mktemp -d) || exit 1
+  trap 'rm -rf "$tmp"' EXIT
+  if ! ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$file" 2>/dev/null | grep -q .; then
+    echo "carlos-documento: el video no tiene pista de audio, nada que transcribir" >&2; exit 3
+  fi
+  ffmpeg -v error -i "$file" -ar 16000 -ac 1 -c:a pcm_s16le "$tmp/audio.wav" -y || { echo "carlos-documento: ffmpeg falló" >&2; exit 1; }
+  local vad_args=()
+  [[ -s "$VAD" ]] && vad_args=(--vad -vm "$VAD")
+  whisper-cli -m "$MODEL" -f "$tmp/audio.wav" -l es -t 8 -nt -otxt -of "$tmp/out" -np \
+    --prompt 'Perú, Lima, Carlos, compiladores, gramática, analizador sintáctico' \
+    "${vad_args[@]}" >/dev/null 2>&1 || { echo "carlos-documento: whisper falló" >&2; exit 1; }
+  cat "$tmp/out.txt"
+}
+
+case "$cmd" in
+  texto) texto "$f" ;;
+  video) video "$f" ;;
+  *) echo "uso: carlos-documento texto|video <archivo>" >&2; exit 2 ;;
+esac

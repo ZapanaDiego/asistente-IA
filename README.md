@@ -43,3 +43,4 @@ asistente-IA/
 - [04 — Integraciones: Telegram, WhatsApp Futuro, Correos, Calendar e IA](docs/04-Integraciones-n8n-WhatsApp-Correo-Calendar-IA.md)
 - [05 — GitHub, Workspace Rust, Despliegue y Hoja de Ruta](docs/05-GitHub-Despliegue-y-Hoja-de-Ruta.md)
 - [06 — Casos Reales, Tablet Universitaria y Referencias](docs/06-Casos-Reales-Tablet-y-Referencias.md)
+- [07 — Inventario de Código, Dependencias y Portabilidad (Windows / Otros SO)](docs/07-Inventario-Dependencias-y-Portabilidad.md)

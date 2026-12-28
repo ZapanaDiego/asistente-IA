@@ -1,0 +1,1662 @@
+#!/usr/bin/env python3
+"""Lectura local de Google Classroom y Gmail para Carlos.
+
+Este cliente usa OAuth de escritorio y scopes de solo lectura. No contiene
+ninguna operación de escritura para Gmail o Classroom.
+"""
+import base64
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, time as clock_time, timedelta, timezone
+import html
+from zoneinfo import ZoneInfo
+import gzip
+import hashlib
+import http.client
+import http.server
+from html.parser import HTMLParser
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import ssl
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import webbrowser
+
+EMAIL = "dzapanac@ulasalle.edu.pe"
+BASE = Path.home()
+CONFIG = BASE / ".config/carlos-google"
+STATE = BASE / ".local/state/carlos-google"
+CREDENTIALS = CONFIG / "credentials.json"
+TOKEN = STATE / "token.json"
+SCOPES = [
+    "https://www.googleapis.com/auth/classroom.courses.readonly",
+    "https://www.googleapis.com/auth/classroom.student-submissions.me.readonly",
+    "https://www.googleapis.com/auth/classroom.announcements.readonly",
+    "https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/tasks.readonly",
+]
+OPTIONAL_SCOPES = {
+    "https://www.googleapis.com/auth/tasks.readonly",
+}
+
+GCAL_EVENT_COLORS = {
+    "1": "#7986cb",   # Lavanda
+    "2": "#33b679",   # Salvia
+    "3": "#8e24aa",   # Uva
+    "4": "#e67c73",   # Flamenco
+    "5": "#f6bf26",   # Banana
+    "6": "#f4511e",   # Mandarina
+    "7": "#039be5",   # Pavo real
+    "8": "#616161",   # Grafito
+    "9": "#3f51b5",   # Arándano
+    "10": "#0b8043",  # Albahaca
+    "11": "#d50000",  # Tomate
+}
+DEFAULT_DOWNLOAD_DIR = BASE / "Escritorio" / "Universidad"
+GOOGLE_EXPORT_MIME = {
+    "application/vnd.google-apps.document": ("application/pdf", ".pdf"),
+    "application/vnd.google-apps.spreadsheet": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"),
+    "application/vnd.google-apps.presentation": ("application/pdf", ".pdf"),
+}
+AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+CACHE_DIR = BASE / ".local/share/carlos-calendar/api_cache"
+_SSL_CONTEXT = ssl.create_default_context()
+_TLS_LOCAL = threading.local()
+
+
+def _keepalive_request(url, headers, timeout=25):
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, dict(resp.headers.items()), resp.read()
+
+    host = parsed.hostname
+    port = parsed.port or 443
+    target = parsed.path or "/"
+    if parsed.query:
+        target = f"{target}?{parsed.query}"
+
+    pool = getattr(_TLS_LOCAL, "conns", None)
+    if pool is None:
+        pool = {}
+        _TLS_LOCAL.conns = pool
+
+    key = (host, port)
+    req_headers = dict(headers)
+    req_headers.setdefault("Accept-Encoding", "gzip")
+    req_headers.setdefault("Connection", "keep-alive")
+    req_headers.setdefault("User-Agent", "carlos-universidad/2.1")
+
+    for retry in range(2):
+        conn = pool.get(key)
+        if conn is None:
+            conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=_SSL_CONTEXT)
+            pool[key] = conn
+        else:
+            conn.timeout = timeout
+        try:
+            conn.request("GET", target, headers=req_headers)
+            resp = conn.getresponse()
+            raw = resp.read()
+            status = resp.status
+            resp_headers = {k.lower(): v for k, v in resp.getheaders()}
+            if resp_headers.get("connection", "").lower() == "close":
+                conn.close()
+                pool.pop(key, None)
+            if resp_headers.get("content-encoding", "").lower() == "gzip" and raw:
+                raw = gzip.decompress(raw)
+            return status, resp_headers, raw
+        except (http.client.HTTPException, OSError, ssl.SSLError, TimeoutError):
+            try:
+                conn.close()
+            except Exception:
+                pass
+            pool.pop(key, None)
+            if retry == 1:
+                raise
+    raise urllib.error.URLError("Conexión HTTPS cerrada inesperadamente")
+
+
+def _write_cache_json(path, payload):
+    try:
+        CACHE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _read_cache_json(path, max_age_sec):
+    try:
+        if not path.is_file():
+            return None
+        st = path.stat()
+        if time.time() - st.st_mtime > max_age_sec:
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def private_dirs():
+    CONFIG.mkdir(mode=0o700, parents=True, exist_ok=True)
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(CONFIG, 0o700)
+    os.chmod(STATE, 0o700)
+
+
+def load_client():
+    import stat
+    try:
+        info = os.lstat(CREDENTIALS)
+    except FileNotFoundError:
+        raise RuntimeError(f"Falta el archivo OAuth: {CREDENTIALS}") from None
+    except OSError as exc:
+        raise RuntimeError(f"No pude revisar el archivo OAuth {CREDENTIALS}: {exc}") from None
+    if not stat.S_ISREG(info.st_mode):
+        raise RuntimeError(f"El archivo OAuth no es un archivo regular: {CREDENTIALS}")
+    if info.st_uid != os.getuid():
+        raise RuntimeError(f"El archivo OAuth no pertenece al usuario actual: {CREDENTIALS}")
+    if info.st_mode & 0o077:
+        raise RuntimeError(f"El archivo OAuth tiene permisos de grupo u otros; ejecuta: chmod 600 {CREDENTIALS}")
+    data = json.loads(CREDENTIALS.read_text())
+    client = data.get("installed") or data.get("web") or {}
+    if not client.get("client_id") or not client.get("client_secret"):
+        raise RuntimeError("El JSON OAuth no contiene las credenciales esperadas")
+    return client
+
+
+def save_token(data):
+    private_dirs()
+    tmp = TOKEN.with_name(f".{TOKEN.name}.{secrets.token_hex(8)}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            json.dump(data, fh)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, TOKEN)
+        os.chmod(TOKEN, 0o600)
+    except BaseException:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        try:
+            tmp.unlink()
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def post_form(url, data):
+    body = urllib.parse.urlencode(data).encode()
+    request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
+    try:
+        with urllib.request.urlopen(request, timeout=25) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            payload = json.load(exc)
+            detail = " - ".join(
+                x for x in (payload.get("error"), payload.get("error_description")) if x
+            )
+        except Exception:
+            pass
+        suffix = f": {detail}" if detail else ""
+        raise RuntimeError(f"Google rechazó la autorización (HTTP {exc.code}){suffix}") from None
+    except (urllib.error.URLError, TimeoutError):
+        raise RuntimeError("No pude conectar con Google; revisa la conexión a Internet") from None
+
+
+def authorize():
+    client = load_client()
+    private_dirs()
+    verifier = secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    state = secrets.token_urlsafe(32)
+
+    class Callback(http.server.BaseHTTPRequestHandler):
+        result = None
+
+        def do_GET(self):
+            params = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            if not secrets.compare_digest(params.get("state", [""])[0], state):
+                self.send_error(400, "Estado OAuth inválido")
+                return
+            Callback.result = params.get("code", [None])[0]
+            err = params.get("error", [None])[0]
+            self.send_response(200 if Callback.result else 400)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(("<p>Autorización recibida. Puedes cerrar esta pestaña.</p>" if Callback.result else f"<p>Google no autorizó la conexión: {err or 'sin código'}.</p>").encode())
+
+        def log_message(self, *_args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Callback)
+    server.timeout = 300
+    redirect = f"http://127.0.0.1:{server.server_port}/"
+    query = urllib.parse.urlencode({
+        "client_id": client["client_id"],
+        "redirect_uri": redirect,
+        "response_type": "code",
+        "scope": " ".join(SCOPES),
+        "access_type": "offline",
+        "prompt": "consent",
+        "login_hint": EMAIL,
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    })
+    print("Se abrirá Google. Revisa que la cuenta sea", EMAIL)
+    print("Carlos solicita solo lectura de Classroom, Gmail, Drive y Calendar.")
+    webbrowser.open(AUTH_URL + "?" + query)
+    server.handle_request()
+    server.server_close()
+    if not Callback.result:
+        raise RuntimeError("No se completó la autorización en Google")
+    data = post_form(TOKEN_URL, {
+        "client_id": client["client_id"],
+        "client_secret": client["client_secret"],
+        "code": Callback.result,
+        "code_verifier": verifier,
+        "grant_type": "authorization_code",
+        "redirect_uri": redirect,
+    })
+    granted = set(data.get("scope", "").split())
+    missing = (set(SCOPES) - OPTIONAL_SCOPES) - granted
+    if missing:
+        raise RuntimeError("Google no concedió estos permisos de solo lectura: " + ", ".join(sorted(missing)))
+    verify_account(data["access_token"])
+    data["verified_email"] = EMAIL
+    data["scopes"] = sorted(granted)
+    data["saved_at"] = int(time.time())
+    save_token(data)
+    print("Autorización guardada en una carpeta privada del usuario.")
+
+
+def _load_token_state():
+    if not TOKEN.is_file():
+        raise RuntimeError("Falta autorizar la cuenta. Ejecuta: carlos-universidad autorizar")
+    token = json.loads(TOKEN.read_text())
+    if token.get("access_token") and time.time() < token.get("saved_at", 0) + token.get("expires_in", 0) - 60:
+        return token, False
+    refresh = token.get("refresh_token")
+    if not refresh:
+        raise RuntimeError("La autorización caducó. Ejecuta: carlos-universidad autorizar")
+    client = load_client()
+    renewed = post_form(TOKEN_URL, {
+        "client_id": client["client_id"],
+        "client_secret": client["client_secret"],
+        "refresh_token": refresh,
+        "grant_type": "refresh_token",
+    })
+    token.update(renewed)
+    token["saved_at"] = int(time.time())
+    save_token(token)
+    return token, True
+
+
+def access_token():
+    token, _ = _load_token_state()
+    return token["access_token"]
+
+
+def api_get(url, token):
+    for attempt in range(5):
+        try:
+            status, _hdrs, raw = _keepalive_request(
+                url,
+                headers={"Authorization": "Bearer " + token},
+                timeout=25,
+            )
+            if 200 <= status < 300:
+                return json.loads(raw.decode("utf-8")) if raw else {}
+            err_body = raw.decode("utf-8", errors="replace")
+            is_rate_limit = status == 429 or (
+                status == 403
+                and ("rateLimitExceeded" in err_body or "userRateLimitExceeded" in err_body or "Quota exceeded" in err_body)
+            )
+            if is_rate_limit and attempt < 4:
+                time.sleep(0.5 * (2 ** attempt))
+                continue
+            if status == 403:
+                if "has not been used in project" in err_body or "SERVICE_DISABLED" in err_body or "accessNotConfigured" in err_body:
+                    proj_match = re.search(r"project\s+(\d+)", err_body)
+                    proj = f" (proyecto {proj_match.group(1)})" if proj_match else ""
+                    raise RuntimeError(
+                        f"Falta habilitar la API en Google Cloud Console{proj}; no se cambiaron datos"
+                    ) from None
+                raise RuntimeError("La universidad o Google bloqueó este permiso; no se cambiaron datos") from None
+            if status == 401:
+                raise RuntimeError("Google rechazó la autorización; vuelve a autorizar la cuenta") from None
+            raise RuntimeError(f"Google respondió con error HTTP {status}") from None
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ssl.SSLError, TimeoutError):
+            raise RuntimeError("No pude conectar con Google; revisa la conexión a Internet") from None
+    raise RuntimeError("Google limitó temporalmente las consultas; vuelve a intentar en unos segundos")
+
+
+def verify_account(token):
+    profile = api_get("https://gmail.googleapis.com/gmail/v1/users/me/profile", token)
+    account = profile.get("emailAddress", "")
+    if account.casefold() != EMAIL.casefold():
+        raise RuntimeError("La cuenta autorizada no es la cuenta universitaria esperada")
+    return token
+
+
+def verified_token():
+    token_obj, refreshed = _load_token_state()
+    tok = token_obj["access_token"]
+    if not refreshed and str(token_obj.get("verified_email", "")).casefold() == EMAIL.casefold():
+        return tok
+    verify_account(tok)
+    token_obj["verified_email"] = EMAIL
+    try:
+        save_token(token_obj)
+    except OSError:
+        pass
+    return tok
+
+
+def pages(url, token, key):
+    items = []
+    base_url = url
+    seen_tokens = set()
+    for _ in range(100):
+        page = api_get(url, token)
+        items.extend(page.get(key, []))
+        next_page = page.get("nextPageToken")
+        if not next_page:
+            return items
+        if next_page in seen_tokens:
+            raise RuntimeError("Google repitió el token de paginación; el listado quedaría incompleto")
+        seen_tokens.add(next_page)
+        parsed = urllib.parse.urlsplit(base_url)
+        query = [(name, value) for name, value in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) if name != "pageToken"]
+        query.append(("pageToken", next_page))
+        url = urllib.parse.urlunsplit(parsed._replace(query=urllib.parse.urlencode(query)))
+    raise RuntimeError("Se alcanzó el límite de 100 páginas; el listado quedaría incompleto")
+
+
+def safe_pages(url, token, key):
+    try:
+        return pages(url, token, key)
+    except RuntimeError:
+        return []
+
+
+def classroom(token=None):
+    token = token or verified_token()
+    root = "https://classroom.googleapis.com/v1"
+    courses = pages(
+        root + "/courses?courseStates=ACTIVE&studentId=me&pageSize=100&fields=courses(id,name,section),nextPageToken",
+        token,
+        "courses",
+    )
+    cw_fields = "courseWork(id,title,dueDate,dueTime,state,workType,alternateLink),nextPageToken"
+    sub_fields = "studentSubmissions(courseWorkId,state,late),nextPageToken"
+    ann_fields = "announcements(id,text,state,creationTime,updateTime,alternateLink),nextPageToken"
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        requests = []
+        for course in courses:
+            cid = urllib.parse.quote(course["id"], safe="")
+            url = root + f"/courses/{cid}/courseWork"
+            requests.append((
+                course,
+                pool.submit(pages, f"{url}?pageSize=100&fields={urllib.parse.quote(cw_fields, safe='(),')}", token, "courseWork"),
+                pool.submit(pages, f"{url}/-/studentSubmissions?userId=me&pageSize=100&fields={urllib.parse.quote(sub_fields, safe='(),')}", token, "studentSubmissions"),
+                pool.submit(safe_pages, f"{root}/courses/{cid}/announcements?pageSize=15&fields={urllib.parse.quote(ann_fields, safe='(),')}", token, "announcements"),
+            ))
+        result = []
+        for course, work, submissions, announcements in requests:
+            by_work = {item.get("courseWorkId"): item for item in submissions.result()}
+            published_anns = [
+                {
+                    "id": ann.get("id", ""),
+                    "texto": (ann.get("text") or "").strip(),
+                    "creado": ann.get("creationTime") or ann.get("updateTime") or "",
+                    "enlace": ann.get("alternateLink", ""),
+                }
+                for ann in announcements.result()
+                if ann.get("state") == "PUBLISHED"
+            ]
+            published_anns.sort(key=lambda a: a["creado"], reverse=True)
+            result.append({
+                "curso": course.get("name", "Curso sin nombre"),
+                "seccion": course.get("section", ""),
+                "tareas": [{
+                    "titulo": task.get("title", "Sin título"),
+                    "fecha": task.get("dueDate"),
+                    "hora": task.get("dueTime"),
+                    "vence_arequipa": local_deadline(task),
+                    "estado": task.get("state"),
+                    "estado_entrega": by_work.get(task.get("id"), {}).get("state", "SIN_DATOS"),
+                    "entregada_tarde": by_work.get(task.get("id"), {}).get("late", False),
+                    "tipo": task.get("workType"),
+                    "enlace": task.get("alternateLink"),
+                } for task in work.result() if task.get("state") == "PUBLISHED"],
+                "anuncios": published_anns[:10],
+            })
+    return {"cursos": result}
+
+
+LIMA = ZoneInfo("America/Lima")
+GMAIL_MESSAGES = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
+GMAIL_THREADS = "https://gmail.googleapis.com/gmail/v1/users/me/threads"
+
+_CARLOS_LIB = BASE / ".local/lib/carlos"
+if str(_CARLOS_LIB) not in sys.path:
+    sys.path.insert(0, str(_CARLOS_LIB))
+
+from core.mail_search import (  # noqa: E402
+    ImportanceScorer,
+    MailFtsIndex,
+    MailQueryBuilder,
+    MailSummary,
+    MailThread,
+    MailThreadMessage,
+    dedupe_by_thread,
+    extract_email_address,
+    parse_email_date_lima,
+)
+
+
+def local_deadline(task):
+    d = task.get("dueDate")
+    if not d:
+        return None
+    t = task.get("dueTime")
+    t = {"hours": 23, "minutes": 59} if t is None else t
+    due = datetime(d["year"], d["month"], d["day"], tzinfo=timezone.utc)
+    due = datetime.combine(due.date(), clock_time(t.get("hours", 0), t.get("minutes", 0),
+                                                  t.get("seconds", 0), tzinfo=timezone.utc))
+    return due.astimezone(LIMA).isoformat(timespec="minutes")
+
+
+def message_ids(token, query, limit=None):
+    ids = []
+    seen_ids = set()
+    seen_pages = set()
+    next_page = None
+    while limit is None or len(ids) < limit:
+        params = {"maxResults": 500 if limit is None else min(100, limit - len(ids)),
+                  "fields": "messages/id,nextPageToken"}
+        if query:
+            params["q"] = query
+        if next_page:
+            params["pageToken"] = next_page
+        page = api_get(GMAIL_MESSAGES + "?" + urllib.parse.urlencode(params), token)
+        for item in page.get("messages", []):
+            mid = item["id"]
+            if mid not in seen_ids:
+                ids.append(mid)
+                seen_ids.add(mid)
+        next_page = page.get("nextPageToken")
+        if limit is not None and len(ids) >= limit:
+            return ids[:limit], bool(next_page)
+        if not next_page:
+            return ids, False
+        if next_page in seen_pages:
+            raise RuntimeError("Google repitió el token de correo; el listado quedaría incompleto")
+        seen_pages.add(next_page)
+
+
+def message_headers(msg):
+    return {h.get("name", "").lower(): h.get("value", "")
+            for h in msg.get("payload", {}).get("headers", [])}
+
+
+def _collect_attachment_names(payload):
+    names = []
+    def visit(part):
+        fn = (part.get("filename") or "").strip()
+        if fn and fn not in names:
+            names.append(fn)
+        for child in part.get("parts", []):
+            visit(child)
+    visit(payload or {})
+    return tuple(names)
+
+
+def _fetch_mail_summary(mid, token):
+    url = GMAIL_MESSAGES + "/" + urllib.parse.quote(mid, safe="")
+    fields = "id,threadId,labelIds,snippet,payload/headers,payload/filename,payload/parts/filename,payload/parts/parts/filename"
+    msg = api_get(url + "?format=full&fields=" + urllib.parse.quote(fields, safe=",/"), token)
+    headers = message_headers(msg)
+    labels = tuple(msg.get("labelIds", []))
+    raw_date = headers.get("date", "")
+    date_lima, date_ts = parse_email_date_lima(raw_date)
+    sender = headers.get("from", "")
+    attachments = _collect_attachment_names(msg.get("payload", {}))
+    is_bulk = bool(headers.get("list-unsubscribe") or headers.get("list-id"))
+    return MailSummary(
+        id=mid,
+        thread_id=msg.get("threadId", mid),
+        fecha_raw=raw_date,
+        fecha_arequipa=date_lima,
+        fecha_ts=date_ts,
+        de=sender,
+        remitente_email=extract_email_address(sender),
+        asunto=headers.get("subject", "(sin asunto)"),
+        fragmento=msg.get("snippet", ""),
+        etiquetas=labels,
+        no_leido="UNREAD" in labels,
+        importante_gmail="IMPORTANT" in labels,
+        destacado="STARRED" in labels,
+        tiene_adjuntos=bool(attachments),
+        adjuntos=attachments,
+        es_lista_masiva=is_bulk,
+        enlace="https://mail.google.com/mail/u/2/#all/" + mid,
+    )
+
+
+def gmail(query="newer_than:14d", limit=20, token=None, *, profile=None, rank_by_importance=False):
+    token = token or verified_token()
+    effective_query = query
+    if profile:
+        effective_query = MailQueryBuilder().build(query, profile=profile)
+    ids, more = message_ids(token, effective_query, max(1, min(int(limit), 150)))
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        summaries = list(pool.map(lambda mid: _fetch_mail_summary(mid, token), ids))
+
+    scorer = ImportanceScorer()
+    scored = scorer.rank(summaries) if rank_by_importance else [scorer.score(s) for s in summaries]
+    try:
+        MailFtsIndex().upsert_many(scored)
+    except Exception:
+        pass
+
+    correos_out = []
+    for s in scored:
+        item = s.to_dict()
+        # Preserve legacy field name `fecha` for backward compatibility
+        item["fecha"] = s.fecha_raw
+        correos_out.append(item)
+    return {"busqueda": effective_query, "hay_mas": more, "total": len(correos_out), "correos": correos_out}
+
+
+def gmail_important(days=14, limit=45, top=15, profile="universidad", token=None):
+    token = token or verified_token()
+    query = MailQueryBuilder().build("", profile=profile, days=days)
+    ids, more = message_ids(token, query, max(1, min(int(limit), 150)))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        summaries = list(pool.map(lambda mid: _fetch_mail_summary(mid, token), ids))
+    ranked = ImportanceScorer().rank(summaries)
+    try:
+        MailFtsIndex().upsert_many(ranked)
+    except Exception:
+        pass
+    deduped = dedupe_by_thread(ranked)
+    selected = deduped[: max(1, min(int(top), len(deduped) or 1))]
+    correos_out = []
+    for summary, thread_count in selected:
+        item = summary.to_dict()
+        item["mensajes_en_hilo"] = thread_count
+        correos_out.append(item)
+    return {
+        "perfil": profile,
+        "dias": days,
+        "busqueda": query,
+        "analizados": len(ranked),
+        "hilos_unicos": len(deduped),
+        "hay_mas": more,
+        "correos": correos_out,
+    }
+
+
+def gmail_deep_search(
+    raw_query="",
+    *,
+    profile="universidad",
+    days=None,
+    limit=50,
+    has_attachment=False,
+    unread_only=False,
+    local_only=False,
+    with_body=False,
+    token=None,
+):
+    if local_only:
+        idx = MailFtsIndex()
+        matches = idx.search(raw_query, days=days, limit=limit)
+        return {
+            "origen": "indice_local_fts5",
+            "consulta": raw_query,
+            "total": len(matches),
+            "estadisticas_indice": idx.stats(),
+            "correos": [m.to_dict() for m in matches],
+        }
+
+    token = token or verified_token()
+    query = MailQueryBuilder().build(
+        raw_query,
+        profile=profile,
+        days=days,
+        has_attachment=has_attachment,
+        unread_only=unread_only,
+    )
+    ids, more = message_ids(token, query, max(1, min(int(limit), 150)))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        summaries = list(pool.map(lambda mid: _fetch_mail_summary(mid, token), ids))
+    ranked = ImportanceScorer().rank(summaries)
+    try:
+        MailFtsIndex().upsert_many(ranked)
+    except Exception:
+        pass
+
+    results = [s.to_dict() for s in ranked]
+    if with_body and results:
+        for item in results[:5]:
+            msg = api_get(GMAIL_MESSAGES + "/" + urllib.parse.quote(item["id"], safe="") + "?format=full", token)
+            body_text, links = message_details(msg.get("payload", {}))
+            item["contenido"] = body_text
+            item["enlaces_reunion"] = links
+    return {
+        "origen": "gmail_api",
+        "perfil": profile,
+        "busqueda": query,
+        "total": len(results),
+        "hay_mas": more,
+        "correos": results,
+    }
+
+
+def gmail_thread(target_id, token=None):
+    token = token or verified_token()
+    tid = str(target_id or "").strip()
+    if not tid:
+        raise RuntimeError("Falta el ID de mensaje o hilo de Gmail.")
+    try:
+        thread_data = api_get(GMAIL_THREADS + "/" + urllib.parse.quote(tid, safe="") + "?format=full", token)
+    except RuntimeError:
+        # Target might be a message ID instead of a thread ID
+        meta = api_get(GMAIL_MESSAGES + "/" + urllib.parse.quote(tid, safe="") + "?format=minimal&fields=threadId", token)
+        real_tid = meta.get("threadId")
+        if not real_tid:
+            raise
+        thread_data = api_get(GMAIL_THREADS + "/" + urllib.parse.quote(real_tid, safe="") + "?format=full", token)
+
+    messages_out = []
+    thread_subject = "(sin asunto)"
+    for msg in thread_data.get("messages", []):
+        headers = message_headers(msg)
+        subj = headers.get("subject", "(sin asunto)")
+        if thread_subject == "(sin asunto)" and subj:
+            thread_subject = subj
+        date_lima, _ = parse_email_date_lima(headers.get("date", ""))
+        body_text, links = message_details(msg.get("payload", {}))
+        atts = _collect_attachment_names(msg.get("payload", {}))
+        messages_out.append(
+            MailThreadMessage(
+                id=msg.get("id", ""),
+                fecha_arequipa=date_lima,
+                de=headers.get("from", ""),
+                asunto=subj,
+                contenido=body_text or msg.get("snippet", ""),
+                enlaces=tuple(links),
+                adjuntos=atts,
+            )
+        )
+    thread = MailThread(
+        thread_id=thread_data.get("id", tid),
+        asunto=thread_subject,
+        total_mensajes=len(messages_out),
+        mensajes=tuple(messages_out),
+    )
+    return thread.to_dict()
+
+
+def sync_mail_index(days=180, limit=120, profile="universidad", token=None):
+    token = token or verified_token()
+    query = MailQueryBuilder().build("", profile=profile, days=days)
+    ids, more = message_ids(token, query, max(1, min(int(limit), 200)))
+    idx = MailFtsIndex()
+    known = idx.existing_ids()
+    new_ids = [mid for mid in ids if mid not in known]
+    indexed = 0
+    if new_ids:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            summaries = list(pool.map(lambda mid: _fetch_mail_summary(mid, token), new_ids))
+        scored = ImportanceScorer().rank(summaries)
+        indexed = idx.upsert_many(scored)
+    return {
+        "perfil": profile,
+        "dias": days,
+        "busqueda": query,
+        "encontrados": len(ids),
+        "nuevos_indexados": indexed,
+        "ya_existentes": len(ids) - len(new_ids),
+        "hay_mas": more,
+        "estadisticas": idx.stats(),
+    }
+
+
+def unread_count(token=None):
+    token = token or verified_token()
+    url = "https://gmail.googleapis.com/gmail/v1/users/me/labels/UNREAD?fields=messagesUnread,messagesTotal"
+    try:
+        label = api_get(url, token)
+    except RuntimeError:
+        label = {}
+    count = label.get("messagesUnread")
+    if type(count) is int and count >= 0 and count == label.get("messagesTotal"):
+        return count
+    ids, _ = message_ids(token, "is:unread")
+    return len(ids)
+
+
+def today_tasks(data):
+    now = datetime.now(LIMA)
+    today = now.date()
+    due_today = []
+    for course in data["cursos"]:
+        for task in course["tareas"]:
+            value = task["vence_arequipa"]
+            if not value or task["estado_entrega"] in ("TURNED_IN", "RETURNED"):
+                continue
+            due = datetime.fromisoformat(value)
+            if due.date() == today:
+                due_today.append((due, course["curso"], task["titulo"], task["estado_entrega"]))
+    due_today.sort()
+    if not due_today:
+        return "No encontré tareas pendientes que venzan hoy en Classroom."
+    count = len(due_today)
+    count_text = "Encontré una tarea con entrega hoy" if count == 1 else f"Encontré {count} tareas con entrega hoy"
+    upcoming = [item for item in due_today if item[0] >= now]
+    due, course, title, status = (upcoming or due_today)[0]
+    when = "La próxima es" if upcoming else "Ya pasó la hora de entrega de"
+    uncertain = " No pude confirmar el estado de esa entrega." if status == "SIN_DATOS" else ""
+    hour = due.hour % 12 or 12
+    spoken_time = f"{hour}:{due.minute:02d} {'de la mañana' if due.hour < 12 else 'de la tarde' if due.hour < 19 else 'de la noche'}"
+    return f"{count_text}. {when} {title}, de {course}, a las {spoken_time}, hora de Arequipa.{uncertain}"
+
+
+class PlainText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            href = dict(attrs).get("href", "")
+            if href.startswith(("https://", "http://")):
+                self.links.append(href)
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+
+def message_details(payload):
+    """Extrae texto y enlaces del cuerpo incluido en Gmail, sin adjuntos."""
+    found = []
+    links = []
+    def visit(part):
+        body = part.get("body", {})
+        encoded = body.get("data")
+        kind = part.get("mimeType", "")
+        if encoded and kind in ("text/plain", "text/html"):
+            try:
+                raw = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode("utf-8", "replace")
+                if kind == "text/html":
+                    parser = PlainText()
+                    parser.feed(raw)
+                    links.extend(parser.links)
+                    raw = " ".join(parser.parts)
+                links.extend(re.findall(r"https?://[^\s<>\"']+", raw))
+                found.append((kind, " ".join(raw.split())))
+            except (ValueError, UnicodeError):
+                pass
+        for child in part.get("parts", []):
+            visit(child)
+    visit(payload)
+    text = next((value for kind, value in found if kind == "text/plain"), found[0][1] if found else "")[:6000]
+    join_links = []
+    for link in links:
+        link = link.rstrip(".,;)>]")
+        host = urllib.parse.urlsplit(link).hostname or ""
+        if host == "meet.google.com" or host == "teams.microsoft.com" or host == "zoom.us" or host.endswith(".zoom.us"):
+            if link not in join_links:
+                join_links.append(link)
+    return text, join_links[:12]
+
+
+def meetings(modality="", token=None):
+    token = token or verified_token()
+    primary = '{"créditos extracurriculares" "creditos extracurriculares" "crédito extracurricular" "credito extracurricular"} newer_than:180d'
+    events = 'seminario conferencia charla taller'
+    if modality == "presencial":
+        events += ' presencial "campus" "auditorio"'
+    else:
+        events += ' webinar "reunión virtual"'
+    secondary = f'{{{events}}} newer_than:60d'
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        searches = [pool.submit(message_ids, token, query, 12) for query in (primary, secondary)]
+        ids = list(dict.fromkeys(mid for search in searches for mid in search.result()[0]))[:18]
+
+        def full_message(mid):
+            msg = api_get(GMAIL_MESSAGES + "/" + urllib.parse.quote(mid, safe="") + "?format=full", token)
+            headers = message_headers(msg)
+            content, links = message_details(msg.get("payload", {}))
+            return {"id": mid, "fecha_correo": headers.get("date", ""), "de": headers.get("from", ""),
+                    "asunto": headers.get("subject", "(sin asunto)"), "fragmento": msg.get("snippet", ""),
+                    "contenido": content, "enlaces_para_unirse": links,
+                    "enlace_correo": "https://mail.google.com/mail/u/0/#all/" + mid}
+
+        return {"busquedas": [primary, secondary], "limite": 18,
+                "correos": list(pool.map(full_message, ids))}
+
+
+def both_services(query="newer_than:14d"):
+    token = verified_token()
+    data = {"errores": {}}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        requests = {"gmail": pool.submit(gmail, query, 12, token),
+                    "classroom": pool.submit(classroom, token)}
+        for service, request in requests.items():
+            try:
+                data[service] = request.result()
+            except (RuntimeError, ValueError, KeyError, OSError) as exc:
+                data["errores"][service] = str(exc)
+    return data
+
+
+def api_get_bytes(url, token):
+    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code == 403:
+            raise PermissionError("Falta permiso de solo lectura en Drive/Classroom; ejecuta: carlos-universidad autorizar") from None
+        if exc.code == 401:
+            raise RuntimeError("Google rechazó la autorización; ejecuta: carlos-universidad autorizar") from None
+        raise RuntimeError(f"Google respondió con error HTTP {exc.code} al descargar") from None
+    except urllib.error.URLError:
+        raise RuntimeError("No pude conectar con Google al descargar; revisa tu Internet") from None
+
+
+def safe_name(value, fallback="archivo", max_len=80):
+    cleaned = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", (value or "").strip())
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
+    if not cleaned or cleaned in (".", ".."):
+        cleaned = fallback
+    return cleaned[:max_len].rstrip(" .") or fallback
+
+
+def unique_path(directory, filename):
+    directory.mkdir(parents=True, exist_ok=True)
+    base = Path(safe_name(filename, "archivo", 120))
+    candidate = directory / base.name
+    if not candidate.exists():
+        return candidate
+    stem, suffix = base.stem, base.suffix
+    for idx in range(2, 1000):
+        alt = directory / f"{stem}_{idx}{suffix}"
+        if not alt.exists():
+            return alt
+    return directory / f"{stem}_{secrets.token_hex(4)}{suffix}"
+
+
+def extract_attachments(payload):
+    items = []
+    def visit(part):
+        filename = (part.get("filename") or "").strip()
+        body = part.get("body") or {}
+        att_id = body.get("attachmentId")
+        inline_data = body.get("data")
+        if filename and (att_id or inline_data):
+            items.append({
+                "filename": filename,
+                "attachmentId": att_id,
+                "data": inline_data,
+                "size": body.get("size", 0),
+                "mimeType": part.get("mimeType", ""),
+            })
+        for child in part.get("parts", []):
+            visit(child)
+    visit(payload or {})
+    return items
+
+
+def append_index_md(dest_root, section_title, lines):
+    dest_root.mkdir(parents=True, exist_ok=True)
+    index_path = dest_root / "resumen.md"
+    now = datetime.now(LIMA).strftime("%Y-%m-%d %H:%M")
+    header = f"# Descargas Universitarias de Diego\n\nÍndice actualizado automáticamente por `carlos-universidad`.\n\n"
+    existing = index_path.read_text(encoding="utf-8") if index_path.is_file() else header
+    block = f"## {now} — {section_title}\n\n" + "\n".join(lines) + "\n\n"
+    index_path.write_text(existing + block, encoding="utf-8")
+    return str(index_path)
+
+
+def download_gmail_message(mid, token, dest_root):
+    msg = api_get(GMAIL_MESSAGES + "/" + urllib.parse.quote(mid, safe="") + "?format=full", token)
+    headers = message_headers(msg)
+    subject = headers.get("subject", "(sin asunto)")
+    sender = headers.get("from", "")
+    date_hdr = headers.get("date", "")
+    text, links = message_details(msg.get("payload", {}))
+    attachments = extract_attachments(msg.get("payload", {}))
+    stamp = datetime.now(LIMA).strftime("%Y-%m-%d")
+    folder = dest_root / "Gmail" / f"{stamp}_{safe_name(subject, mid, 60)}"
+    folder.mkdir(parents=True, exist_ok=True)
+    saved = []
+    for att in attachments:
+        if att["attachmentId"]:
+            att_url = f"{GMAIL_MESSAGES}/{urllib.parse.quote(mid, safe='')}/attachments/{urllib.parse.quote(att['attachmentId'], safe='')}"
+            raw_b64 = api_get(att_url, token).get("data", "")
+        else:
+            raw_b64 = att["data"] or ""
+        if not raw_b64:
+            continue
+        blob = base64.urlsafe_b64decode(raw_b64 + "=" * (-len(raw_b64) % 4))
+        target = unique_path(folder, att["filename"])
+        target.write_bytes(blob)
+        saved.append(str(target))
+    md_lines = [
+        f"# {subject}",
+        "",
+        f"- **De:** {sender}",
+        f"- **Fecha:** {date_hdr}",
+        f"- **ID Gmail:** `{mid}`",
+        f"- **Enlace:** https://mail.google.com/mail/u/0/#all/{mid}",
+        "",
+        "## Adjuntos descargados",
+    ]
+    if saved:
+        md_lines.extend(f"- `{p}`" for p in saved)
+    else:
+        md_lines.append("- *(Sin adjuntos en este correo)*")
+    if links:
+        md_lines.extend(["", "## Enlaces de reunión detectados"])
+        md_lines.extend(f"- {u}" for u in links)
+    md_lines.extend(["", "## Contenido extraído", "", text or msg.get("snippet", "(vacío)"), ""])
+    summary_file = folder / "resumen.md"
+    summary_file.write_text("\n".join(md_lines), encoding="utf-8")
+    return {
+        "id": mid,
+        "asunto": subject,
+        "de": sender,
+        "carpeta": str(folder),
+        "resumen_md": str(summary_file),
+        "archivos": saved,
+    }
+
+
+def download_gmail(query="has:attachment newer_than:30d", limit=10, dest_root=DEFAULT_DOWNLOAD_DIR):
+    token = verified_token()
+    ids, more = message_ids(token, query, max(1, min(limit, 30)))
+    results = [download_gmail_message(mid, token, dest_root) for mid in ids]
+    index_lines = [f"- **Búsqueda Gmail:** `{query}` ({len(results)} correos procesados)"]
+    for item in results:
+        index_lines.append(f"  - **{item['asunto']}** — {len(item['archivos'])} adjunto(s) → `{item['resumen_md']}`")
+    index_md = append_index_md(dest_root, f"Gmail ({query})", index_lines)
+    return {"servicio": "gmail", "busqueda": query, "hay_mas": more, "destino": str(dest_root), "indice_md": index_md, "resultados": results}
+
+
+def download_drive_file(file_id, title_hint, token, folder):
+    meta_url = f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id, safe='')}?fields=id,name,mimeType&supportsAllDrives=true"
+    request = urllib.request.Request(meta_url, headers={"Authorization": "Bearer " + token})
+    try:
+        with urllib.request.urlopen(request, timeout=25) as resp:
+            meta = json.load(resp)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise PermissionError("Falta permiso drive.readonly; ejecuta: carlos-universidad autorizar") from None
+        raise RuntimeError(f"Drive error HTTP {exc.code} para archivo {file_id}") from None
+    mime = meta.get("mimeType", "")
+    name = meta.get("name") or title_hint or file_id
+    if mime in GOOGLE_EXPORT_MIME:
+        export_mime, ext = GOOGLE_EXPORT_MIME[mime]
+        url = f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id, safe='')}/export?mimeType={urllib.parse.quote(export_mime, safe='')}"
+        if not name.lower().endswith(ext):
+            name += ext
+    else:
+        url = f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id, safe='')}?alt=media&supportsAllDrives=true"
+    blob = api_get_bytes(url, token)
+    target = unique_path(folder, name)
+    target.write_bytes(blob)
+    return str(target)
+
+
+def download_classroom(course_filter="", dest_root=DEFAULT_DOWNLOAD_DIR):
+    token = verified_token()
+    root = "https://classroom.googleapis.com/v1"
+    courses = pages(root + "/courses?courseStates=ACTIVE&studentId=me&pageSize=100", token, "courses")
+    flt = course_filter.strip().casefold()
+    if flt:
+        courses = [c for c in courses if flt in (c.get("name", "") + " " + c.get("section", "")).casefold()]
+    drive_needs_auth = False
+    materials_needs_auth = False
+    exported = []
+    index_lines = [f"- **Filtro Classroom:** `{course_filter or 'todos los cursos activos'}` ({len(courses)} curso(s))"]
+    for course in courses:
+        cid = urllib.parse.quote(course["id"], safe="")
+        cname = course.get("name", "Curso sin nombre")
+        cdir = dest_root / "Classroom" / safe_name(cname, course["id"], 65)
+        cdir.mkdir(parents=True, exist_ok=True)
+        works = pages(f"{root}/courses/{cid}/courseWork?pageSize=100", token, "courseWork")
+        try:
+            mats = pages(f"{root}/courses/{cid}/courseWorkMaterials?pageSize=100", token, "courseWorkMaterial")
+        except RuntimeError:
+            mats = []
+            materials_needs_auth = True
+        downloaded_files = []
+        seen_drive_ids = set()
+        md = [f"# {cname}", ""]
+        if course.get("section"):
+            md.append(f"- **Sección:** {course['section']}")
+        md.append(f"- **Actualizado:** {datetime.now(LIMA).strftime('%Y-%m-%d %H:%M')} (America/Lima)")
+        md.extend(["", "## Tareas publicadas", ""])
+        for task in works:
+            if task.get("state") != "PUBLISHED":
+                continue
+            md.append(f"### {task.get('title', 'Sin título')}")
+            if local_deadline(task):
+                md.append(f"- **Vence (Arequipa):** `{local_deadline(task)}`")
+            if task.get("alternateLink"):
+                md.append(f"- **Enlace:** {task['alternateLink']}")
+            if task.get("description"):
+                md.append(f"\n{task['description'].strip()}\n")
+            for m in task.get("materials", []):
+                df = (m.get("driveFile") or {}).get("driveFile") or {}
+                fid = df.get("id")
+                if fid and fid not in seen_drive_ids:
+                    seen_drive_ids.add(fid)
+                    if not drive_needs_auth:
+                        try:
+                            path = download_drive_file(fid, df.get("title", fid), token, cdir / "archivos")
+                            downloaded_files.append(path)
+                            md.append(f"- **Archivo descargado:** `{path}`")
+                        except PermissionError:
+                            drive_needs_auth = True
+                            md.append(f"- **Archivo en Drive (requiere reautorizar):** {df.get('title', fid)} ({df.get('alternateLink', '')})")
+                        except RuntimeError as exc:
+                            md.append(f"- **No descargado:** {df.get('title', fid)} ({exc})")
+                    else:
+                        md.append(f"- **Archivo en Drive (requiere reautorizar):** {df.get('title', fid)} ({df.get('alternateLink', '')})")
+                elif m.get("link"):
+                    md.append(f"- **Enlace adjunto:** {m['link'].get('title', '')} — {m['link'].get('url', '')}")
+                elif m.get("youtubeVideo"):
+                    md.append(f"- **YouTube:** {m['youtubeVideo'].get('title', '')} — {m['youtubeVideo'].get('alternateLink', '')}")
+            md.append("")
+        if mats:
+            md.extend(["## Materiales del curso", ""])
+            for item in mats:
+                if item.get("state") != "PUBLISHED":
+                    continue
+                md.append(f"### {item.get('title', 'Material sin título')}")
+                if item.get("description"):
+                    md.append(f"\n{item['description'].strip()}\n")
+                for m in item.get("materials", []):
+                    df = (m.get("driveFile") or {}).get("driveFile") or {}
+                    fid = df.get("id")
+                    if fid and fid not in seen_drive_ids:
+                        seen_drive_ids.add(fid)
+                        if not drive_needs_auth:
+                            try:
+                                path = download_drive_file(fid, df.get("title", fid), token, cdir / "archivos")
+                                downloaded_files.append(path)
+                                md.append(f"- **Material descargado:** `{path}`")
+                            except PermissionError:
+                                drive_needs_auth = True
+                                md.append(f"- **Material en Drive (requiere reautorizar):** {df.get('title', fid)}")
+                            except RuntimeError as exc:
+                                md.append(f"- **No descargado:** {df.get('title', fid)} ({exc})")
+                    elif m.get("link"):
+                        md.append(f"- **Enlace:** {m['link'].get('title', '')} — {m['link'].get('url', '')}")
+                md.append("")
+        summary_file = cdir / "resumen.md"
+        summary_file.write_text("\n".join(md), encoding="utf-8")
+        exported.append({
+            "curso": cname,
+            "carpeta": str(cdir),
+            "resumen_md": str(summary_file),
+            "archivos_descargados": downloaded_files,
+        })
+        index_lines.append(f"  - **{cname}** — {len(downloaded_files)} archivo(s) descargado(s) → `{summary_file}`")
+    if drive_needs_auth or materials_needs_auth:
+        index_lines.append("  - *Nota:* ejecuta `carlos-universidad autorizar` una sola vez para habilitar descarga directa de archivos de Drive/Materiales.")
+    index_md = append_index_md(dest_root, f"Classroom ({course_filter or 'todos'})", index_lines)
+    return {
+        "servicio": "classroom",
+        "filtro": course_filter,
+        "destino": str(dest_root),
+        "indice_md": index_md,
+        "requiere_reautorizar_drive": drive_needs_auth or materials_needs_auth,
+        "cursos": exported,
+    }
+
+
+def parse_download_args(args):
+    dest = DEFAULT_DOWNLOAD_DIR
+    limit = 10
+    positional = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--destino" and i + 1 < len(args):
+            dest = Path(args[i + 1]).expanduser()
+            i += 2
+        elif args[i] == "--limite" and i + 1 < len(args):
+            limit = int(args[i + 1])
+            i += 2
+        else:
+            positional.append(args[i])
+            i += 1
+    return positional, dest, limit
+
+
+def estado():
+    """Chequeo de salud de la conexión, sin exponer tokens."""
+    result = {
+        "cuenta": EMAIL,
+        "credenciales": CREDENTIALS.is_file(),
+        "token": TOKEN.is_file(),
+    }
+    if TOKEN.is_file():
+        try:
+            saved_scopes = set(json.loads(TOKEN.read_text()).get("scopes") or [])
+            result["drive_readonly"] = "https://www.googleapis.com/auth/drive.readonly" in saved_scopes
+            result["calendar_readonly"] = "https://www.googleapis.com/auth/calendar.readonly" in saved_scopes
+        except (ValueError, OSError):
+            result["drive_readonly"] = False
+            result["calendar_readonly"] = False
+    try:
+        token = access_token()
+        result["token"] = "ok"
+    except (RuntimeError, ValueError, KeyError, OSError) as exc:
+        result["token"] = "error"
+        result["error"] = str(exc)
+        return result
+    try:
+        profile = api_get("https://gmail.googleapis.com/gmail/v1/users/me/profile", token)
+        result["gmail"] = "ok"
+        account = profile.get("emailAddress", "")
+        result["cuenta_autorizada"] = account
+        if account.casefold() != EMAIL.casefold():
+            result["cuenta_incorrecta"] = True
+    except (RuntimeError, ValueError, KeyError, OSError) as exc:
+        result["gmail"] = "error"
+        result["gmail_error"] = str(exc)
+    try:
+        courses = api_get("https://classroom.googleapis.com/v1/courses?courseStates=ACTIVE&studentId=me&pageSize=100", token)
+        result["classroom"] = "ok"
+        result["cursos"] = len(courses.get("courses", []))
+    except (RuntimeError, ValueError, KeyError, OSError) as exc:
+        result["classroom"] = "error"
+        result["classroom_error"] = str(exc)
+    return result
+
+
+def spoken_status(kind):
+    data = estado()
+    if data.get("cuenta_incorrecta"):
+        return "Está conectada una cuenta distinta de la universitaria."
+    if data["token"] != "ok":
+        raise RuntimeError(data["error"])
+    names = {"cursos": ["classroom"], "correos": ["gmail"], "ambos": ["gmail", "classroom"]}
+    results = []
+    for service in names.get(kind, ["gmail", "classroom"]):
+        label = "Gmail" if service == "gmail" else "Classroom"
+        if data[service] == "ok":
+            results.append(f"{label} está conectado")
+        else:
+            results.append(f"No pude verificar {label}. {data[service + '_error']}")
+    return ". ".join(results).rstrip(".") + "."
+
+
+def parse_search_args(args, *, default_profile="universidad", default_limit=50, default_days=None, default_top=15):
+    profile = default_profile
+    limit = default_limit
+    days = default_days
+    top = default_top
+    has_attachment = False
+    unread_only = False
+    local_only = False
+    with_body = False
+    positional = []
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok == "--perfil" and i + 1 < len(args):
+            profile = args[i + 1]
+            i += 2
+        elif tok == "--limite" and i + 1 < len(args):
+            limit = int(args[i + 1])
+            i += 2
+        elif tok == "--dias" and i + 1 < len(args):
+            days = int(args[i + 1])
+            i += 2
+        elif tok == "--top" and i + 1 < len(args):
+            top = int(args[i + 1])
+            i += 2
+        elif tok == "--adjuntos":
+            has_attachment = True
+            i += 1
+        elif tok == "--no-leidos":
+            unread_only = True
+            i += 1
+        elif tok == "--local":
+            local_only = True
+            i += 1
+        elif tok == "--con-cuerpo":
+            with_body = True
+            i += 1
+        else:
+            positional.append(tok)
+            i += 1
+    return {
+        "query": " ".join(positional).strip(),
+        "profile": profile,
+        "limit": limit,
+        "days": days,
+        "top": top,
+        "has_attachment": has_attachment,
+        "unread_only": unread_only,
+        "local_only": local_only,
+        "with_body": with_body,
+    }
+
+
+def _clean_calendar_description(raw):
+    if not raw:
+        return ""
+    text = re.sub(r"(?i)<br\s*/?>", "\n", str(raw))
+    text = re.sub(r"(?i)</(p|div|li|tr)>", "\n", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html.unescape(text)
+    lines = [ln.rstrip() for ln in text.splitlines()]
+    # Compactar líneas vacías consecutivas
+    out = []
+    prev_empty = False
+    for ln in lines:
+        is_empty = not ln.strip()
+        if is_empty and prev_empty:
+            continue
+        out.append(ln)
+        prev_empty = is_empty
+    return "\n".join(out).strip()
+
+
+def _parse_gcal_time(obj):
+    if not isinstance(obj, dict):
+        return None, False
+    lima = ZoneInfo("America/Lima")
+    if obj.get("dateTime"):
+        raw = str(obj["dateTime"]).replace("Z", "+00:00")
+        try:
+            return int(datetime.fromisoformat(raw).timestamp()), False
+        except ValueError:
+            return None, False
+    if obj.get("date"):
+        try:
+            d = datetime.strptime(str(obj["date"])[:10], "%Y-%m-%d").replace(tzinfo=lima)
+            return int(d.timestamp()), True
+        except ValueError:
+            return None, True
+    return None, False
+
+
+def _fetch_google_tasks(token, time_min_ts, time_max_ts, saved_scopes=None):
+    """Lee tareas/recordatorios de Google Tasks en modo solo lectura si el permiso y la API están activos."""
+    if saved_scopes is None:
+        saved_scopes = set(json.loads(TOKEN.read_text()).get("scopes") or []) if TOKEN.is_file() else set()
+    if "https://www.googleapis.com/auth/tasks.readonly" not in saved_scopes:
+        return []
+    disabled_cache = CACHE_DIR / "gtasks_disabled.json"
+    if _read_cache_json(disabled_cache, 600) is not None:
+        return []
+    lima = LIMA
+    root = "https://tasks.googleapis.com/tasks/v1"
+    out = []
+    try:
+        lists = pages(root + "/users/@me/lists?maxResults=50", token, "items")
+    except RuntimeError as exc:
+        if "Google Cloud Console" in str(exc):
+            _write_cache_json(disabled_cache, {"reason": str(exc)})
+        return []
+    for lst in lists:
+        lid = lst.get("id", "")
+        lname = (lst.get("title") or "Google Tasks").strip()
+        if not lid:
+            continue
+        q_lid = urllib.parse.quote(lid, safe="")
+        try:
+            items = pages(f"{root}/lists/{q_lid}/tasks?showCompleted=false&showHidden=false&maxResults=100", token, "items")
+        except RuntimeError:
+            continue
+        for item in items:
+            if item.get("deleted") or item.get("status") == "completed":
+                continue
+            title = (item.get("title") or "").strip()
+            if not title:
+                continue
+            due_ts = None
+            raw_due = (item.get("due") or "").strip()
+            if raw_due:
+                try:
+                    dt = datetime.fromisoformat(raw_due.replace("Z", "+00:00")).astimezone(lima)
+                    due_ts = int(dt.timestamp())
+                except ValueError:
+                    due_ts = None
+            if due_ts is not None and (due_ts < time_min_ts or due_ts > time_max_ts):
+                continue
+            out.append({
+                "id": f"gtasks:{lid}:{item.get('id', title)}",
+                "list_name": lname,
+                "title": title,
+                "notes": (item.get("notes") or "").strip(),
+                "due_ts": due_ts,
+            })
+    return out
+
+
+def google_calendar(days_back=14, days_ahead=14, token=None, *, use_disabled_backoff=False):
+    """Consulta en modo solo lectura todos los calendarios y eventos de Google Calendar con colores y descripciones."""
+    token = token or verified_token()
+    saved_scopes = set()
+    if TOKEN.is_file():
+        saved_scopes = set(json.loads(TOKEN.read_text()).get("scopes") or [])
+        if "https://www.googleapis.com/auth/calendar.readonly" not in saved_scopes:
+            raise RuntimeError(
+                "Falta el permiso de solo lectura de Google Calendar (calendar.readonly). "
+                "Ejecuta: carlos-universidad autorizar"
+            )
+
+    disabled_cache = CACHE_DIR / "gcal_disabled.json"
+    if use_disabled_backoff:
+        cached_err = _read_cache_json(disabled_cache, 600)
+        if cached_err and cached_err.get("reason"):
+            raise RuntimeError(cached_err["reason"])
+
+    root = "https://www.googleapis.com/calendar/v3"
+    colors_cache_path = CACHE_DIR / "gcal_colors.json"
+    cached_palette = _read_cache_json(colors_cache_path, 7 * 86400)
+    if isinstance(cached_palette, dict) and cached_palette:
+        event_palette = dict(GCAL_EVENT_COLORS)
+        event_palette.update({str(k): str(v) for k, v in cached_palette.items()})
+    else:
+        event_palette = dict(GCAL_EVENT_COLORS)
+        try:
+            colors_resp = api_get(root + "/colors", token)
+            for cid, entry in (colors_resp.get("event") or {}).items():
+                bg = entry.get("background")
+                if bg:
+                    event_palette[str(cid)] = str(bg)
+            _write_cache_json(colors_cache_path, event_palette)
+        except RuntimeError as exc:
+            if "Google Cloud Console" in str(exc):
+                _write_cache_json(disabled_cache, {"reason": str(exc)})
+                raise
+
+    try:
+        cal_items = pages(
+            root + "/users/me/calendarList?maxResults=100&fields=items(id,summary,summaryOverride,backgroundColor,primary,selected,deleted,hidden),nextPageToken",
+            token,
+            "items",
+        )
+    except RuntimeError as exc:
+        if "Google Cloud Console" in str(exc):
+            _write_cache_json(disabled_cache, {"reason": str(exc)})
+        raise
+
+    selected_cals = [
+        c for c in cal_items
+        if not c.get("deleted") and not c.get("hidden") and (c.get("selected", True) or c.get("primary"))
+    ]
+
+    now_utc = datetime.now(timezone.utc)
+    min_dt = now_utc - timedelta(days=max(1, int(days_back)))
+    max_dt = now_utc + timedelta(days=max(1, int(days_ahead)))
+    time_min = min_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    time_max = max_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    ev_fields = "items(id,status,summary,description,location,start,end,colorId,recurringEventId),nextPageToken"
+
+    calendars_out = []
+    events_out = []
+
+    def fetch_cal(cal):
+        cid = cal.get("id", "")
+        if not cid:
+            return cal, []
+        q_cid = urllib.parse.quote(cid, safe="")
+        query = urllib.parse.urlencode({
+            "singleEvents": "true",
+            "orderBy": "startTime",
+            "timeMin": time_min,
+            "timeMax": time_max,
+            "maxResults": "250",
+            "fields": ev_fields,
+        })
+        items = safe_pages(f"{root}/calendars/{q_cid}/events?{query}", token, "items")
+        return cal, items
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        gtasks_fut = pool.submit(_fetch_google_tasks, token, int(min_dt.timestamp()), int(max_dt.timestamp()), saved_scopes)
+        results = list(pool.map(fetch_cal, selected_cals))
+        gtasks_out = gtasks_fut.result()
+
+    for cal, items in results:
+        cal_id = cal.get("id", "")
+        cal_name = (cal.get("summaryOverride") or cal.get("summary") or cal_id).strip()
+        cal_color = (cal.get("backgroundColor") or "#38bdf8").strip()
+        is_primary = bool(cal.get("primary"))
+        calendars_out.append({
+            "id": cal_id,
+            "nombre": cal_name,
+            "color_hex": cal_color,
+            "primario": is_primary,
+        })
+
+        for ev in items:
+            if ev.get("status") == "cancelled":
+                continue
+            start_ts, all_day = _parse_gcal_time(ev.get("start"))
+            if start_ts is None:
+                continue
+            end_ts, _ = _parse_gcal_time(ev.get("end"))
+            color_id = str(ev.get("colorId") or "").strip()
+            color_hex = event_palette.get(color_id) or cal_color
+            title = (ev.get("summary") or "Sin título").strip()
+            description = _clean_calendar_description(ev.get("description") or "")
+            location = (ev.get("location") or "").strip()
+            ev_id = str(ev.get("id") or f"{cal_id}:{start_ts}:{title}")
+            is_recurring = bool(ev.get("recurringEventId"))
+            is_schedule = (not all_day) and (
+                not is_primary or is_recurring or "entrenamiento" in cal_name.casefold() or "horario" in cal_name.casefold()
+            )
+            events_out.append({
+                "id": f"gcal:{cal_id}:{ev_id}",
+                "calendar_id": cal_id,
+                "calendar_name": cal_name,
+                "title": title,
+                "description": description,
+                "location": location,
+                "start_ts": start_ts,
+                "end_ts": end_ts,
+                "all_day": all_day,
+                "color_id": color_id,
+                "color_hex": color_hex,
+                "is_schedule": is_schedule,
+            })
+
+    events_out.sort(key=lambda e: (e["start_ts"], e["title"]))
+    return {
+        "cuenta": EMAIL,
+        "calendarios": calendars_out,
+        "eventos": events_out,
+        "google_tasks": gtasks_out,
+    }
+
+
+def agenda_sync(days_back=14, days_ahead=14, include_classroom=True):
+    """Sincroniza en un solo proceso (con Keep-Alive compartido) Classroom + Google Calendar + Tasks."""
+    token = verified_token()
+    out = {
+        "cuenta": EMAIL,
+        "classroom": None,
+        "classroom_error": None,
+        "calendar": None,
+        "calendar_error": None,
+    }
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        cls_fut = pool.submit(classroom, token) if include_classroom else None
+        cal_fut = pool.submit(
+            google_calendar,
+            days_back,
+            days_ahead,
+            token,
+            use_disabled_backoff=True,
+        )
+        if cls_fut is not None:
+            try:
+                out["classroom"] = cls_fut.result()
+            except (RuntimeError, ValueError, KeyError, OSError) as exc:
+                out["classroom_error"] = str(exc)
+        try:
+            out["calendar"] = cal_fut.result()
+        except (RuntimeError, ValueError, KeyError, OSError) as exc:
+            out["calendar_error"] = str(exc)
+    return out
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ("ayuda", "--help", "-h"):
+        print(
+            "Uso: carlos-universidad autorizar | estado | cursos | calendario [--dias-atras N] [--dias-adelante N] | "
+            "correos [consulta] [--perfil P] [--limite N] | "
+            "importantes [--dias N] [--top N] | buscar [consulta] [--perfil P] [--dias N] [--limite N] [--con-cuerpo] [--local] | "
+            "hilo <ID> | sincronizar-indice [--dias N] [--limite N] | reuniones | descargar {gmail|gmail-id|classroom} [...]"
+        )
+        return 0
+    command = sys.argv[1]
+    if command == "autorizar":
+        authorize()
+        return 0
+    if command == "estado":
+        data = estado()
+    elif command == "cursos":
+        data = classroom()
+    elif command == "calendario":
+        days_back, days_ahead = 14, 14
+        i = 2
+        while i < len(sys.argv):
+            if sys.argv[i] == "--dias-atras" and i + 1 < len(sys.argv):
+                days_back = int(sys.argv[i + 1])
+                i += 2
+            elif sys.argv[i] == "--dias-adelante" and i + 1 < len(sys.argv):
+                days_ahead = int(sys.argv[i + 1])
+                i += 2
+            else:
+                i += 1
+        data = google_calendar(days_back=days_back, days_ahead=days_ahead)
+    elif command == "agenda-sync":
+        days_back, days_ahead = 14, 14
+        include_classroom = True
+        i = 2
+        while i < len(sys.argv):
+            if sys.argv[i] == "--dias-atras" and i + 1 < len(sys.argv):
+                days_back = int(sys.argv[i + 1])
+                i += 2
+            elif sys.argv[i] == "--dias-adelante" and i + 1 < len(sys.argv):
+                days_ahead = int(sys.argv[i + 1])
+                i += 2
+            elif sys.argv[i] == "--sin-classroom":
+                include_classroom = False
+                i += 1
+            else:
+                i += 1
+        data = agenda_sync(days_back=days_back, days_ahead=days_ahead, include_classroom=include_classroom)
+    elif command == "correos":
+        opts = parse_search_args(sys.argv[2:], default_profile="", default_limit=25, default_days=None)
+        if not opts["query"] and not opts["profile"]:
+            data = gmail(MailQueryBuilder().build("", profile="limpio", days=14), limit=opts["limit"])
+        else:
+            data = gmail(opts["query"] or "newer_than:14d", limit=opts["limit"], profile=opts["profile"] or None)
+    elif command == "importantes":
+        opts = parse_search_args(sys.argv[2:], default_profile="universidad", default_limit=45, default_days=14, default_top=15)
+        data = gmail_important(days=opts["days"] or 14, limit=opts["limit"], top=opts["top"], profile=opts["profile"])
+    elif command == "buscar":
+        opts = parse_search_args(sys.argv[2:], default_profile="universidad", default_limit=50, default_days=90)
+        data = gmail_deep_search(
+            opts["query"],
+            profile=opts["profile"],
+            days=opts["days"],
+            limit=opts["limit"],
+            has_attachment=opts["has_attachment"],
+            unread_only=opts["unread_only"],
+            local_only=opts["local_only"],
+            with_body=opts["with_body"],
+        )
+    elif command == "hilo":
+        if len(sys.argv) < 3:
+            print("Falta el ID de mensaje o hilo de Gmail.", file=sys.stderr)
+            return 2
+        data = gmail_thread(sys.argv[2])
+    elif command == "sincronizar-indice":
+        opts = parse_search_args(sys.argv[2:], default_profile="universidad", default_limit=120, default_days=180)
+        data = sync_mail_index(days=opts["days"] or 180, limit=opts["limit"], profile=opts["profile"])
+    elif command == "reuniones":
+        data = meetings(sys.argv[2] if len(sys.argv) > 2 else "")
+    elif command == "ambos":
+        data = both_services(sys.argv[2] if len(sys.argv) > 2 else MailQueryBuilder().build("", profile="universidad", days=14))
+    elif command == "descargar":
+        if len(sys.argv) < 3:
+            print("Uso: carlos-universidad descargar {gmail [consulta]|gmail-id <ID>|classroom [curso]} [--limite N] [--destino DIR]", file=sys.stderr)
+            return 2
+        kind = sys.argv[2]
+        pos, dest, limit = parse_download_args(sys.argv[3:])
+        if kind == "gmail":
+            query = " ".join(pos) if pos else "has:attachment newer_than:30d"
+            data = download_gmail(query=query, limit=limit, dest_root=dest)
+        elif kind == "gmail-id":
+            if not pos:
+                print("Falta el ID del correo de Gmail.", file=sys.stderr)
+                return 2
+            data = download_gmail_message(pos[0], verified_token(), dest)
+        elif kind == "classroom":
+            data = download_classroom(course_filter=" ".join(pos), dest_root=dest)
+        else:
+            print("Origen desconocido para descargar. Usa: gmail | gmail-id | classroom", file=sys.stderr)
+            return 2
+    elif command == "estado-voz":
+        print(spoken_status(sys.argv[2] if len(sys.argv) > 2 else "ambos"))
+        return 0
+    elif command == "no-leidos":
+        count = unread_count()
+        print("No tienes correos sin leer." if not count else
+              "Tienes un correo sin leer." if count == 1 else f"Tienes {count} correos sin leer.")
+        return 0
+    elif command == "hoy":
+        print(today_tasks(classroom()))
+        return 0
+    else:
+        print("Comando desconocido. Usa: carlos-universidad ayuda", file=sys.stderr)
+        return 2
+    print(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (RuntimeError, ValueError, KeyError, OSError) as exc:
+        print("Carlos universidad: " + str(exc), file=sys.stderr)
+        raise SystemExit(1)

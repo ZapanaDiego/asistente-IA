@@ -1,0 +1,10 @@
+[package]
+name = "carlos-docs"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+carlos-types.workspace = true
+serde_json.workspace = true
+zip.workspace = true
+quick-xml.workspace = true

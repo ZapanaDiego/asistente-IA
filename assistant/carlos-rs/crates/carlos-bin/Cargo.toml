@@ -1,0 +1,25 @@
+[package]
+name = "carlos-bin"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "carlos-ctl"
+path = "src/carlos_ctl.rs"
+
+[[bin]]
+name = "carlosd"
+path = "src/carlosd.rs"
+
+[dependencies]
+carlos-types.workspace = true
+carlos-control.workspace = true
+carlos-docs.workspace = true
+carlos-desktop.workspace = true
+carlos-nlu.workspace = true
+carlos-storage.workspace = true
+carlos-audio.workspace = true
+carlos-ai.workspace = true
+carlos-uni.workspace = true
+serde_json.workspace = true
+libc.workspace = true

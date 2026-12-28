@@ -1,0 +1,18 @@
+[package]
+name = "carlos-cal-notify"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "carlos-cal-notify"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+carlos-cal-core = { workspace = true, features = ["config"] }
+chrono.workspace = true
+clap.workspace = true
+serde_json.workspace = true
