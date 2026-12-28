@@ -1,0 +1,51 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/assistant-core",
+    "crates/assistant-memory",
+    "crates/assistant-executors",
+    "crates/assistant-io",
+    "crates/assistant-daemon",
+]
+exclude = ["carlos-rs", "carlos-calendar-rs"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+assistant-core = { path = "crates/assistant-core" }
+assistant-memory = { path = "crates/assistant-memory" }
+assistant-executors = { path = "crates/assistant-executors" }
+
+directories = "6"
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+egui = "0.31"
+fs2 = "0.4"
+ignore = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+keyring = { version = "3", features = ["sync-secret-service", "windows-native"] }
+notify = "8"
+quick-xml = "0.37"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+toml = "0.8"
+ureq = { version = "2", features = ["json"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+disallowed_methods = "deny"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

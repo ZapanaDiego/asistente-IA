@@ -1,0 +1,8 @@
+# Política de seguridad en compilación para assistant/
+# Prohíbe operaciones de eliminación permanente o truncado destructivo sin aprobación explícita.
+disallowed-methods = [
+    { path = "std::fs::remove_file", reason = "Prohibido eliminar archivos permanentemente; usa escritura atómica (.tmp + rename) o papelera." },
+    { path = "std::fs::remove_dir", reason = "Prohibido eliminar directorios permanentemente sin aprobación explícita." },
+    { path = "std::fs::remove_dir_all", reason = "Prohibido eliminar directorios recursivamente sin aprobación explícita." },
+    { path = "std::fs::File::set_len", reason = "Prohibido truncar archivos directamente; usa escritura atómica." },
+]

@@ -1,0 +1,21 @@
+[package]
+name = "assistant-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "assistant-daemon"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+assistant-core.workspace = true
+assistant-executors.workspace = true
+assistant-memory.workspace = true
+directories.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,36 @@
+# Configuración del ejecutor LLM intercambiable (assistant-executors::llm)
+# Las claves API NUNCA van aquí: se leen desde el llavero del SO (keyring) o variable de entorno.
+
+[llm]
+# Proveedor inicial: Gemini Hydrogen (Low). Cambia a "openrouter" cuando quieras usar OpenRouter.
+default_provider = "gemini_hydrogen"
+fallback_provider = "openrouter"
+max_history_turns = 8
+max_memory_snippets = 3
+request_timeout_secs = 25
+
+[llm.providers.gemini_hydrogen]
+kind = "openai_compat"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+model = "gemini-hydrogen-low"
+keyring_service = "asistente-ia"
+keyring_user = "gemini_api_key"
+api_key_env = "GEMINI_API_KEY"
+vision_model = "gemini-hydrogen-low"
+
+[llm.providers.openrouter]
+kind = "openai_compat"
+base_url = "https://openrouter.ai/api/v1"
+model = "google/gemini-2.5-flash-lite"
+vision_model = "google/gemini-2.5-flash"
+keyring_service = "asistente-ia"
+keyring_user = "openrouter_api_key"
+api_key_env = "OPENROUTER_API_KEY"
+extra_referer = "https://github.com/ZapanaDiego/asistente-IA"
+extra_title = "Asistente IA Local"
+
+[llm.providers.ollama]
+kind = "openai_compat"
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5:3b"
+api_key_env = ""
