@@ -1,4 +1,8 @@
-//! Zero-allocation-per-frame Spectral VAD (rustfft) and 2-second ring segmenter.
+//! Detector espectral de actividad de voz (VAD).
+//!
+//! Analiza audio en tiempo real con `rustfft` sin asignaciones por trama para detectar inicio y fin de habla con bajo consumo de CPU.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use rustfft::num_complex::Complex;
 use rustfft::{Fft, FftPlanner};

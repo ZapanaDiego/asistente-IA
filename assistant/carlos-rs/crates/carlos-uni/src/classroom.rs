@@ -1,12 +1,8 @@
-//! Read-only Google Classroom & Google Drive integration for Carlos University.
+//! Conector de solo lectura para Google Classroom y Drive.
 //!
-//! Includes:
-//! - `courses` / `classroom`: active courses, published coursework, student submissions, and top 10 announcements.
-//! - `local_deadline`: UTC `dueDate`/`dueTime` conversion to `America/Lima` (`YYYY-MM-DDTHH:MM-05:00`).
-//! - `today_tasks`: natural spoken Spanish summary in Arequipa (`America/Lima`) local time.
-//! - `download_classroom`: exports Google Docs/Slides (PDF) and Google Sheets (XLSX) and downloads
-//!   Drive `alt=media` files into `<dest_root>/Classroom/<curso>/` with per-course `resumen.md`
-//!   and global index `resumen.md`.
+//! Consulta cursos, tareas, fechas de entrega, anuncios y descarga materiales educativos localmente sin modificar la cuenta.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::oauth::{
     ApiError, UniConfig, api_get_bytes_with_config, api_get_with_config, append_index_md, pages,

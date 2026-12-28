@@ -1,5 +1,8 @@
-//! Read-only Google University integrations (OAuth2 PKCE S256, Classroom, Gmail, Drive,
-//! SQLite FTS5 mail index, meetings validator, and CLI runner) for Carlos.
+//! Fachada de integraciones universitarias (solo lectura en Google).
+//!
+//! Agrupa OAuth2 PKCE, lectura de Gmail, Google Classroom, Drive y validación de reuniones con créditos extracurriculares.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 pub mod classroom;
 pub mod cli;

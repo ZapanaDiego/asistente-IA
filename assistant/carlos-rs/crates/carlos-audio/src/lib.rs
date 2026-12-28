@@ -1,4 +1,8 @@
-//! Audio subsystem for Carlos: hybrid STT, zero-alloc spectral VAD, and wake listener.
+//! Fachada del subsistema de audio y voz de Carlos.
+//!
+//! Expone detección de actividad de voz (VAD), transcripción híbrida (STT) y máquina de estados de escucha por palabra de activación.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 pub mod listener;
 pub mod stt;

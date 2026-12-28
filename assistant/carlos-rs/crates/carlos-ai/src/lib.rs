@@ -1,4 +1,8 @@
-//! AI routing, background jobs, Gemini streaming, TTS filter, and safe tools for Carlos.
+//! Fachada de IA, enrutamiento, streaming y herramientas seguras.
+//!
+//! Reúne el router de intenciones, streaming de frases hacia voz, filtro TTS, tareas en segundo plano y escritura segura verificada.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 pub mod gemini;
 pub mod jobs;

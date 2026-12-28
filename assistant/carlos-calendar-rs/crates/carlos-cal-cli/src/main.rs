@@ -1,4 +1,8 @@
-//! Binario CLI `carlos-cal` para Waybar, scripts locales y gestión de Carlos Agenda.
+//! Binario CLI `carlos-cal` para Waybar y gestión local.
+//!
+//! Genera salidas JSON de `waybar-clock` y `waybar-status`, consulta agenda/mes, gestiona tareas y controla el temporizador de estudio.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_cal_core::time_lima::{
     MONTH_NAMES_ES, MONTH_SHORT_ES, day_bounds, days_in_month, format_duration_hm_compact,

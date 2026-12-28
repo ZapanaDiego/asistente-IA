@@ -1,7 +1,8 @@
-//! Dual reminder & focus store (`tareas.db` + symlink-preserving `recuerdos.md` sync)
-//! and context-aware grouped delivery (`concentracion > juego > video > normal`).
+//! Almacén dual de recordatorios y tareas pendientes.
 //!
-//! Zero destructive filesystem operations (`atomic_write_0600` + `flock` + `SHA-256` optimistic check).
+//! Gestiona tareas y enfoque sincronizando de forma atómica y respetando symlinks hacia `recuerdos.md`.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::agenda::{expand_tilde, home_dir, is_dry_dispatch, record_dry_dispatch};
 use carlos_types::{atomic_write_0600, fold_text, lima_tz, ActionResult};

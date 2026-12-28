@@ -1,15 +1,8 @@
-//! Sincronizador nativo en Rust para Carlos Agenda (`carlos-cal-sync`).
+//! Sincronizador unificado `carlos-cal-sync` (JSON + Markdown).
 //!
-//! Persiste en JSON atómico (`~/.local/share/carlos-calendar/agenda.json`) y exporta un espejo
-//! legible en Markdown (`~/.local/share/carlos-calendar/agenda.md`), sin SQLite.
+//! Ejecuta la red fuera del `flock`, soporta `--if-stale`, caché HTTP `ETag`/`304` para `.ics`, sincronización unificada y ventana ±14 días.
 //!
-//! Fuentes soportadas (estrictamente solo lectura externa):
-//! 1. `/home/diego/Escritorio/Carlos/recuerdos.md` → `tasks` (`source='carlos_md'`)
-//! 2. `/home/diego/Escritorio/Carlos/reuniones.md` → `events` (`source='carlos_md'`)
-//! 3. Google Classroom vía `~/.local/bin/carlos-universidad cursos` → `tasks` (`source='classroom'`)
-//! 4. Google Calendar API v3 vía `~/.local/bin/carlos-universidad calendario` (con colores exactos,
-//!    descripciones completas y todos los calendarios como `Entrenamiento`), con respaldo automático
-//!    a feeds `.ics` (`sources.toml`) con expansión `RRULE`.
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 mod classroom;
 mod gcal;

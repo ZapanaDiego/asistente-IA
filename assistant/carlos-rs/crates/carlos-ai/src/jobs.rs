@@ -1,4 +1,8 @@
-//! Non-blocking background job runner with atomic jobs.json ring buffer under flock.
+//! Ejecutor no bloqueante de trabajos en segundo plano.
+//!
+//! Registra y supervisa tareas largas (como descargas o resúmenes) en `jobs.json` con escritura atómica protegida por `flock`.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_types::{atomic_write_0600, monotonic_ms, JobRecord};
 use serde_json::Value;

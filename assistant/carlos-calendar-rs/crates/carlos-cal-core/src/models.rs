@@ -1,4 +1,8 @@
-//! Modelos de dominio serializables en JSON para Carlos Agenda (sin SQL).
+//! Modelos serializables de Carlos Agenda.
+//!
+//! Define `AgendaData`, `CalendarInfo`, `Event`, `ScheduleBlock`, `Task`, `StudySession`, `TimerStatus` y resúmenes mensuales.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 use serde::{Deserialize, Serialize};
 

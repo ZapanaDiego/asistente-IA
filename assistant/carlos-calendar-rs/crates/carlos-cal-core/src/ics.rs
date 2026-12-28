@@ -1,8 +1,8 @@
-//! Parser nativo iCalendar (RFC 5545) con soporte de zonas horarias y expansión de `RRULE`.
+//! Parser nativo iCalendar (RFC 5545) con expansión `RRULE`.
 //!
-//! Expande reglas recurrentes (`DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`) respetando `INTERVAL`,
-//! `COUNT`, `UNTIL`, `BYDAY`, `BYMONTHDAY`, `BYMONTH`, `EXDATE` y excepciones `RECURRENCE-ID`
-//! dentro de una ventana configurable `[window_start, window_end]`.
+//! Procesa feeds `.ics` respetando `TZID`, `EXDATE`, `RECURRENCE-ID` y hash estable SHA-1 (feature `ics`, solo usado por sync).
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::time_lima::days_in_month;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc, Weekday};

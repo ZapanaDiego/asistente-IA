@@ -1,4 +1,8 @@
-//! Fast hybrid STT client: warm whisper-server HTTP + memfd whisper-cli fallback (0 disk writes).
+//! Cliente híbrido de transcripción de voz a texto (STT).
+//!
+//! Envía audio a `whisper-server` local por HTTP y usa `whisper-cli` vía `memfd` como respaldo sin escribir WAV temporales en disco.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use serde_json::Value;
 use std::ffi::CString;

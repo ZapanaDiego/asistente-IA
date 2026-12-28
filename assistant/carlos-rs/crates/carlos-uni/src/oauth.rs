@@ -1,10 +1,8 @@
-//! Read-only OAuth2 PKCE S256 client and exponential-backoff HTTP client for Carlos University.
+//! Cliente OAuth2 PKCE S256 y peticiones HTTP con reintentos.
 //!
-//! Strictly 100% read-only against Google APIs:
-//! - Only `GET` requests to Gmail, Classroom, and Drive.
-//! - `POST` is restricted exclusively to the OAuth2 token endpoint (`https://oauth2.googleapis.com/token`
-//!   or a localhost mock override in unit tests) for authorization code exchange and refresh.
-//! - Zero destructive filesystem calls (`remove_file`, `remove_dir*`, `set_len` are never used).
+//! Gestiona autorización segura de solo lectura, refresco automático de tokens y backoff exponencial ante límites de Google API.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_types::atomic_write_0600;
 use serde::{Deserialize, Serialize};

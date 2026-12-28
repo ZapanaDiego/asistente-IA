@@ -1,7 +1,8 @@
-//! Modular email filter configuration, query builder, deterministic 0–100 importance scorer,
-//! thread deduplicator, RFC-2822 Lima date parser, and local SQLite FTS5 index for Carlos.
+//! Filtrado, construcción de consultas y puntuación de correos.
 //!
-//! Strictly read-only with respect to Google. Compatible 1:1 with `~/.local/share/carlos/mail_index.db`.
+//! Aplica perfiles de filtro y puntúa correos de 0 a 100 según relevancia académica/personal para priorizar alertas sin ruido.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::agenda::{expand_tilde, home_dir};
 use carlos_types::{fold_text, lima_tz, now_lima};

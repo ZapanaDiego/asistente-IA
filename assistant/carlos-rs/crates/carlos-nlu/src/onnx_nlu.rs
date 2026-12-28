@@ -1,5 +1,8 @@
-//! Native 100% Rust Layer-2 semantic NLU for Carlos powered by quantized ONNX
-//! `multilingual-e5-small` loaded dynamically via ONNX Runtime C API (`dlopen`).
+//! Clasificador semántico local en ONNX (Nivel 2).
+//!
+//! Carga `multilingual-e5-small` cuantizado para inferir intención y nivel de confianza por similitud vectorial en CPU antes de escalar a un LLM.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::catalog::{get_desktop_catalog, get_web_catalog, home_dir};
 use carlos_types::{SemanticMatch, atomic_write_0600};

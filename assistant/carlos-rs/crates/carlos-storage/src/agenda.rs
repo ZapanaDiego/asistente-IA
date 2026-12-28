@@ -1,8 +1,8 @@
-//! Read-only SQLite + `carlos-cal` CLI repository and voice command handlers for Diego's agenda.
+//! Repositorio de agenda y comandos de voz de horario.
 //!
-//! Strictly obeys the read-only invariant on `~/.local/share/carlos-calendar/agenda.db`
-//! (`OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI`). All mutations go through
-//! `/home/diego/.local/bin/carlos-cal` and respect `CARLOS_DRY_DISPATCH=1`.
+//! Consulta eventos, tareas y bloques horarios (compatible con `agenda.json` y fallback `.db`) para responder preguntas de calendario.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_types::{
     fold_text, lima_tz, now_lima, AcademicTask, ActionResult, AgendaEvent, StudyTimerStatus,

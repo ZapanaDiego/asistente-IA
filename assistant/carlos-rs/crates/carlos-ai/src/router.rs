@@ -1,4 +1,8 @@
-//! IntentRouter (Chain of Responsibility) with 15/15 parity against golden_corpus.json.
+//! Enrutador de intenciones (`IntentRouter`).
+//!
+//! Normaliza dictado fonético y decide mediante cadena de responsabilidad si la orden es rápida, académica, de agente o trabajo en segundo plano.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_types::{fold_text, RouteDecision};
 use regex::Regex;

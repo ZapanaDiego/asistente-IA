@@ -1,7 +1,8 @@
-//! Bounded local conversation memory window (10 turns, 2000 chars per side)
-//! in `$ASISTENTE_STATE/memoria.json` under `flock` (`memoria.lock`) + `atomic_write_0600`.
+//! Ventana acotada de memoria conversacional local.
 //!
-//! Port of `/home/diego/.local/bin/carlos-memoria` with zero destructive filesystem calls.
+//! Guarda y recorta los últimos turnos de conversación con límite de caracteres para mantener contexto útil sin crecer sin control.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::agenda::{expand_tilde, home_dir};
 use carlos_types::atomic_write_0600;

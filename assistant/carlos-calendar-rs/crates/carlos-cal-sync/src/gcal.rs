@@ -1,7 +1,8 @@
-//! Conector de solo lectura con Google Calendar API v3 vía `~/.local/bin/carlos-universidad calendario`.
+//! Conector de solo lectura para Google Calendar API v3 y Tasks.
 //!
-//! Importa todos los calendarios activos de la cuenta universitaria (`Principal`, `Entrenamiento`, etc.)
-//! conservando el color exacto (`color_hex`), hora inicio/fin y descripción completa de cada bloque.
+//! Importa calendarios activos, colores exactos (`color_hex`), horarios y descripciones completas para visualización en modo lectura.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_cal_core::{AgendaData, AgendaStore, CalendarInfo, NewEvent, NewTask, TaskStatus};
 use serde::Deserialize;

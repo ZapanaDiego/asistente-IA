@@ -1,4 +1,8 @@
-//! Markdown-to-speech filter and Piper TTS streaming helper (respects HABLAR_MUTE_TEST=1).
+//! Filtro Markdown-a-voz y helper de síntesis TTS (Piper).
+//!
+//! Limpia enlaces, negritas y bloques de código del texto antes de enviarlo al sintetizador de voz local.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use regex::Regex;
 use std::sync::OnceLock;

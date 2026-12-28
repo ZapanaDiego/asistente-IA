@@ -1,8 +1,8 @@
-//! Utilidades de fecha, hora y zona horaria `America/Lima` (UTC-5 fijo permanente).
+//! Utilidades de fecha/hora para `America/Lima` (UTC−5 fijo).
 //!
-//! Perú (`America/Lima`) mantiene UTC-5 fijo durante todo el año (sin horario de verano),
-//! lo que permite operar con `chrono::FixedOffset` en cero asignaciones y sin incrustar
-//! la base mundial IANA (`chrono-tz`) en los binarios ligeros (`carlos-cal`, `notify`, `ui`).
+//! Opera con `chrono::FixedOffset` sin cargar la base mundial IANA y ofrece parseo opcional de fechas/horas en español.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::error::{CalError, Result};
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};

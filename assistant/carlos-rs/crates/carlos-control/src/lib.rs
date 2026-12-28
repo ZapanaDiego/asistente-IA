@@ -1,4 +1,8 @@
-//! Out-of-band control plane for Carlos (Rust port of control.py: F1 & F4).
+//! Plano de control fuera de banda de Carlos.
+//!
+//! Gestiona cancelación de peticiones en curso, estados de ejecución, señales de interrupción rápida y control seguro de sesiones sin bloquear el hilo principal.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_types::{atomic_write_0600, monotonic_ms};
 use serde::{Deserialize, Serialize};

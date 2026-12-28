@@ -1,4 +1,8 @@
-//! Conector de solo lectura con Google Classroom vía `~/.local/bin/carlos-universidad`.
+//! Conector de Google Classroom hacia `agenda.json`.
+//!
+//! Mapea tareas pendientes y anuncios recientes (±14 días) sin duplicados ni tareas antiguas ya entregadas.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_cal_core::time_lima::{LIMA_TZ, now_lima};
 use carlos_cal_core::{AgendaData, AgendaStore, NewTask, TaskStatus, stable_hash};

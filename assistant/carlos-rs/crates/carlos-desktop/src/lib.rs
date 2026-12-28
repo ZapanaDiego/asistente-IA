@@ -1,4 +1,8 @@
-//! Hyprland Wayland IPC client, native browser tabs bridge, and local desktop action executors for Carlos.
+//! Fachada del subsistema de escritorio de Carlos.
+//!
+//! Expone el cliente IPC de Hyprland/Wayland, el puente de pestañas del navegador y los ejecutores locales de acciones sobre el escritorio Linux.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 pub mod executor;
 pub mod hypr;

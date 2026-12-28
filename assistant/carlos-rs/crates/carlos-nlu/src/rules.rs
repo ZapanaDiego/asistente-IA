@@ -1,4 +1,8 @@
-//! Pure, deterministic intent classifier (< 0.3 ms) for Carlos (exact port of `intenciones.py`).
+//! Clasificador determinista de intenciones (Nivel 1, < 0.3 ms).
+//!
+//! Aplica reglas exactas y patrones rápidos en español para resolver comandos conocidos sin invocar modelos pesados ni consumir tokens.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::catalog::{default_apps_config_path, get_desktop_catalog, get_web_catalog};
 use carlos_types::{IntentResult, IntentStep};

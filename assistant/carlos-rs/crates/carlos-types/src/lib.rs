@@ -1,4 +1,8 @@
-//! Shared domain models and core utilities for Carlos (Rust migration R0).
+//! Tipos de dominio y utilidades compartidas de Carlos.
+//!
+//! Define modelos de mensajes, decisiones de enrutamiento, tareas, normalización básica de texto (`fold_text`) y contratos comunes reutilizados por todos los crates del asistente.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;

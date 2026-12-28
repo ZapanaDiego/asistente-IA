@@ -1,7 +1,8 @@
-//! Read-only Gmail client, 0..100 importance scorer, thread deduplicator, and SQLite FTS5 index.
+//! Cliente Gmail de solo lectura, parser MIME e índice FTS5.
 //!
-//! 100% compatible port of `/home/diego/.local/bin/carlos-universidad` (Gmail functions)
-//! and `/home/diego/.local/lib/carlos/core/mail_search.py`.
+//! Obtiene correos e hilos, deduplica conversaciones, calcula importancia académica y mantiene búsqueda rápida local.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::classroom::classroom;
 use crate::oauth::{

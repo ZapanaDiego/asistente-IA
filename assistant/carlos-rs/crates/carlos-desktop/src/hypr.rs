@@ -1,5 +1,8 @@
-//! Native Hyprland 0.57.2 Unix socket IPC client, environment discovery, Lua safe quoting,
-//! dry-dispatch logging, and non-blocking `.socket2.sock` event reader.
+//! Cliente IPC nativo de Hyprland (Wayland).
+//!
+//! Descubre la sesión gráfica activa, consulta ventanas y workspaces por socket Unix y ejecuta despachos seguros en Hyprland.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};

@@ -1,4 +1,8 @@
-//! Native document extractor for Carlos (txt/md/code, pdf, docx, odt, pptx) with anti-zip-bomb limit.
+//! Extractor nativo de documentos locales.
+//!
+//! Lee y extrae texto limpio de archivos TXT, Markdown, código, PDF, DOCX, ODT y PPTX con protección anti-zip-bomb para resúmenes y búsquedas.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_types::ExtractionResult;
 use quick_xml::events::Event;

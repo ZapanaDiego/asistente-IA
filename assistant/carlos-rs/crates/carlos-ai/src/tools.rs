@@ -1,4 +1,8 @@
-//! Idempotent verified writes (SHA-256 + atomic_write_0600), 2-step visual click, and pacman plan.
+//! Herramientas seguras con escritura idempotente.
+//!
+//! Implementa escritura atómica con verificación SHA-256, validación de rutas y controles de confirmación antes de ejecutar acciones sensibles.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_types::atomic_write_0600;
 use regex::Regex;

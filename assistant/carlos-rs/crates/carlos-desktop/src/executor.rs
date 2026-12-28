@@ -1,5 +1,8 @@
-//! Deterministic local desktop intent executors with focus-race revalidation
-//! (Rust port of `acciones.py` desktop, media, audio, brightness, system, input, and control handlers).
+//! Ejecutores deterministas de acciones locales de escritorio.
+//!
+//! Ejecuta órdenes directas (abrir apps/URLs, enfocar ventanas, volumen, workspaces) revalidando el foco activo para evitar acciones erróneas.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::hypr::{
     hypr_dispatch, hypr_eval, hypr_exec_detached, hypr_json, is_dry_dispatch, record_dry_dispatch,

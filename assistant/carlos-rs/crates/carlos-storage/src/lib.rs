@@ -1,5 +1,8 @@
-//! Storage, SQLite repositories (RO WAL + FTS5), atomic symlink-preserving Markdown sync,
-//! context-aware reminder delivery, email importance scoring, and conversation memory for Carlos.
+//! Fachada de persistencia local de Carlos.
+//!
+//! Agrupa repositorios de memoria conversacional, recordatorios/tareas, índice de búsqueda de correos y lectura de agenda.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 pub mod agenda;
 pub mod mail_search;

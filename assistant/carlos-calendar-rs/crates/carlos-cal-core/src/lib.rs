@@ -1,13 +1,8 @@
-//! Núcleo compartido de **Carlos Agenda** (`carlos-cal-core`).
+//! Núcleo compartido de Carlos Agenda (`carlos-cal-core`).
 //!
-//! 100% Rust puro sin SQLite:
-//! - Almacén atómico JSON (`~/.local/share/carlos-calendar/agenda.json`) con bloqueo `flock`
-//!   y espejo legible Markdown (`agenda.md`).
-//! - Modelos de dominio con colores reales de Google Calendar (`color_hex`), nombre de calendario
-//!   y descripciones completas.
-//! - Helpers de zona horaria `America/Lima` y parseo de fechas/horas ISO y en español.
-//! - Configuración atómica en `~/.config/carlos-calendar/sources.toml`.
-//! - Parser iCalendar (RFC 5545) con expansión de `RRULE`, `EXDATE` y `RECURRENCE-ID`.
+//! Provee almacén atómico JSON + espejo Markdown sin SQLite, modelos de dominio con colores/descripciones, zona UTC−5 fija y parser `.ics` opcional.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 pub mod config;
 pub mod db;

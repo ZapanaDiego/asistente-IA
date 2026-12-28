@@ -1,4 +1,8 @@
-//! Tipos de error centralizados para `carlos-cal-core`.
+//! Tipos de error centralizados de `carlos-cal-core`.
+//!
+//! Define `CalError` y el alias `Result` con `thiserror` para propagar fallos de E/S, serialización y validación de forma explícita.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 use std::path::PathBuf;
 use thiserror::Error;

@@ -1,4 +1,8 @@
-//! Per-instance Unix socket Native Messaging bridge for browser tabs (Rust port of `pestanas.py`).
+//! Puente Native Messaging para pestañas del navegador.
+//!
+//! Se comunica por socket Unix con la extensión WebExtension de Zen/Firefox para listar, cambiar o cerrar pestañas abiertas.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::hypr;
 use regex::Regex;

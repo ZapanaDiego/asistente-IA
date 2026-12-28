@@ -1,4 +1,8 @@
-//! CLI entrypoint (`run_cli`) 100% compatible with `carlos-universidad` and `carlos-reuniones`.
+//! Punto de entrada CLI compatible con `carlos-universidad`.
+//!
+//! Expone los subcomandos de consulta y descarga de solo lectura sobre la cuenta universitaria en formato JSON y texto.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::classroom::{classroom, download_classroom, today_tasks};
 use crate::gmail::{

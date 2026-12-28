@@ -1,8 +1,8 @@
-//! Carlos NLU crate:
-//! - `normalizer`: phonetic STT transcript normalizer & Whisper prompt builder
-//! - `catalog`: dynamic `.desktop` + `aplicaciones.toml` and curated web site catalogs
-//! - `rules`: deterministic `< 0.3 ms` Spanish intent classifier (10 families + compound intents)
-//! - `onnx_nlu`: 100% native Rust Layer-2 semantic NLU via ONNX Runtime C API (`dlopen`)
+//! Fachada del subsistema NLU (comprensión de lenguaje) de Carlos.
+//!
+//! Integra normalización fonética de voz, catálogo de apps/sitios, reglas deterministas ultrarrápidas y clasificador semántico local en ONNX.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 pub mod catalog;
 pub mod normalizer;

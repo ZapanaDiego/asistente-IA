@@ -1,4 +1,8 @@
-//! Fast multi-command CLI `carlos-ctl` (< 2 ms cold-start) unifying all Carlos Rust crates.
+//! CLI principal ultrarrápido `carlos-ctl` (< 2 ms arranque).
+//!
+//! Unifica el acceso desde terminal y scripts a NLU, documentos, escritorio, almacenamiento, IA e integraciones universitarias.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_ai::gemini;
 use carlos_ai::jobs::BackgroundJobRunner;

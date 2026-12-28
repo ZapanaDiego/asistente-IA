@@ -1,7 +1,8 @@
-//! Almacén atómico basado en JSON (`agenda.json`) con bloqueo `flock` y espejo Markdown (`agenda.md`).
+//! Almacén atómico JSON (`agenda.json`) con caché `mtime+size`.
 //!
-//! Reemplaza por completo a SQLite: sin dependencias C ni esquema rígido, con lecturas
-//! instantáneas y escrituras atómicas (`.tmp.<pid>` + `sync_all` + `rename`).
+//! Gestiona lecturas de cero copias en memoria, mutaciones bajo `flock`, ventana estricta ±14 días y exportación legible a `agenda.md`.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::config::{default_markdown_path, default_store_path, write_atomic};
 use crate::error::{CalError, Result};

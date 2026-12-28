@@ -1,5 +1,8 @@
-//! Dynamic desktop application (`.desktop`) and curated web site catalog for Carlos
-//! (exact port of `core/catalog.py`).
+//! Catálogo dinámico de aplicaciones y sitios web.
+//!
+//! Indexa archivos `.desktop` instalados en el sistema y sitios web frecuentes para resolver órdenes como abrir apps o páginas conocidas.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};

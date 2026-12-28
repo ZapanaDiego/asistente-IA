@@ -1,4 +1,8 @@
-//! Parsers de `/home/diego/Escritorio/Carlos/recuerdos.md` y `reuniones.md`.
+//! Sincronizador de `recuerdos.md` y `reuniones.md`.
+//!
+//! Parsea secciones y viñetas en español para reflejar tareas y reuniones locales en `agenda.json` sin modificar esos archivos.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_cal_core::time_lima::{
     lima_timestamp, parse_spanish_date, parse_spanish_time, parse_spanish_time_range,

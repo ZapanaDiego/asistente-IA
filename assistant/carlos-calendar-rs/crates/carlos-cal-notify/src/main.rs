@@ -1,11 +1,8 @@
-//! Motor de alertas y notificaciones de escritorio para Carlos Agenda (`carlos-cal-notify`).
+//! Motor de alertas de escritorio `carlos-cal-notify`.
 //!
-//! Usa `notified_mask` (bitmask) para no repetir alertas:
-//! - bit 0 (`1`):  10 min antes (eventos / clases; `critical` si es clase)
-//! - bit 1 (`2`):  60 min antes (eventos / clases)
-//! - bit 2 (`4`):  24h antes (tareas)
-//! - bit 3 (`8`):  12h antes (tareas)
-//! - bit 4 (`16`): 2h antes (tareas; `critical`)
+//! Evalúa eventos, bloques horarios y vencimientos con bitmask `notified_mask` para enviar notificaciones con `notify-send` sin repetirlas.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_cal_core::time_lima::{day_bounds, from_ts_lima, now_lima};
 use carlos_cal_core::{CalDb, default_data_dir, load_default_config, write_atomic};

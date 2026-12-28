@@ -1,4 +1,8 @@
-//! Hoja de estilos CSS incrustada para `carlos-cal-ui` con paleta oficial de Google Calendar.
+//! Hoja de estilos CSS incrustada para `carlos-cal-ui`.
+//!
+//! Define tema oscuro y clases de color mapeadas a la paleta oficial de Google Calendar para tarjetas, chips y estados en vivo.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 /// CSS completo de Carlos Agenda (tema oscuro translúcido, solo lectura para Google Calendar).
 pub const CARLOS_CAL_UI_CSS: &str = r#"

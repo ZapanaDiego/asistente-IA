@@ -1,14 +1,8 @@
-//! Interfaz gráfica flotante GTK4 + Layer Shell para Carlos Agenda (`carlos-cal-ui`).
+//! Interfaz flotante GTK4 + Layer Shell (`carlos-cal-ui`).
 //!
-//! Diseño amplio (`1080 × 720`) en **modo solo lectura** sobre `agenda.json` (sin SQLite):
-//! - **Hoy**: banner de Google Calendar/Classroom, resumen rápido, horario y eventos de hoy
-//!   con su color real de Google Calendar, hora, badge `● EN CURSO` y descripción completa,
-//!   además de tareas pendientes y anuncios recientes.
-//! - **Horarios**: vista semanal navegable (Lunes a Domingo) sincronizada en solo lectura desde
-//!   Google Calendar (`Entrenamiento` y calendarios activos) con color real, hora y descripción.
-//! - **Tareas y Anuncios**: todas las tareas pendientes y anuncios recientes de Classroom.
-//! - **Calendario**: cuadrícula mensual ampliada con puntos indicadores + detalle completo del día.
-//! - **Horas**: temporizador de estudio en vivo con SwayNC No Molestar.
+//! Muestra pestañas de Hoy, Horarios, Tareas/Anuncios, Calendario y Horas con renderizado perezoso, tick de 15 s y auto-sync `--if-stale 300`.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 mod style;
 

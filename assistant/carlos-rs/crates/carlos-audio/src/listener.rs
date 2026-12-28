@@ -1,4 +1,8 @@
-//! Wake-phrase extraction, state machine, and D3 inhibition monitor (Rust port of escucha.py).
+//! Máquina de estados de escucha por palabra clave.
+//!
+//! Detecta la frase de activación, controla transiciones de escucha/procesamiento y evita auto-activaciones mientras Carlos habla.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_types::{atomic_write_0600, fold_text, monotonic_ms};
 use regex::Regex;

@@ -1,4 +1,8 @@
-//! STT transcript normalizer and dynamic Whisper prompt builder (exact port of `core/normalizer.py`).
+//! Normalizador de transcripciones STT y prompt de Whisper.
+//!
+//! Corrige errores frecuentes del dictado por voz en español y construye el prompt dinámico con vocabulario del usuario para mejorar precisión.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use regex::Regex;
 use std::collections::HashSet;

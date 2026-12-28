@@ -1,11 +1,8 @@
-//! Meetings source validator and safe `reuniones.md` updater (port of `/home/diego/.local/bin/carlos-reuniones`).
+//! Validador de reuniones extracurriculares y actualizador de `reuniones.md`.
 //!
-//! Guarantees:
-//! - Verifies every extracted meeting against its original email source (`source_id`).
-//! - Validates literal evidence in the email body for extracurricular credits (`crédit`/`credit`).
-//! - Filters join links strictly against `enlaces_para_unirse` from the source email (Meet/Zoom/Teams).
-//! - Updates `reuniones.md` atomically via `carlos_types::atomic_write_0600` preserving symlinks
-//!   (zero `remove_file`, `remove_dir*`, or `set_len`).
+//! Comprueba fecha, hora, modalidad, créditos y enlaces antes de registrar eventos en la memoria duradera de reuniones.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::gmail::{extract_url_host, is_allowed_meeting_host};
 use carlos_types::{atomic_write_0600, now_lima};

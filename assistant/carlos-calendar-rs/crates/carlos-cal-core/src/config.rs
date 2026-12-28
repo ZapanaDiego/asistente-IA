@@ -1,4 +1,8 @@
-//! Carga y persistencia atómica de `~/.config/carlos-calendar/sources.toml`.
+//! Carga y persistencia atómica de `sources.toml`.
+//!
+//! Gestiona rutas XDG, escritura atómica (`.tmp` + `sync_all` + `rename` sin borrados destructivos) y configuración de fuentes/alertas.
+//!
+//! Versión: 1.0.0 | Último modelo IA: Gemini Helium (Medium)
 
 use crate::error::{CalError, Result};
 use std::fs::{self, File};

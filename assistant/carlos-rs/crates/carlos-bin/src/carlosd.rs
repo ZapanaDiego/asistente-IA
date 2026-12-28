@@ -1,4 +1,8 @@
-//! Ultralight session daemon `carlosd` on abstract Unix socket `\0carlosd-<uid>`.
+//! Demonio de sesión ultraligero `carlosd`.
+//!
+//! Escucha en socket Unix abstracto (`\0carlosd-<uid>`) para atender órdenes rápidas en memoria sin costo de arranque repetido.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use carlos_nlu::onnx_nlu::OnnxSemanticMatcher;
 use carlos_nlu::rules;

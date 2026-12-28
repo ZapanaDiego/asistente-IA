@@ -1,4 +1,8 @@
-//! Incremental Spanish phrase segmenter and `agy --output-format stream-json` streaming client.
+//! Segmentador de frases en español y cliente streaming del LLM actual (`agy`).
+//!
+//! Divide la salida en streaming respetando abreviaturas, decimales y bloques de código para voz; base que será migrada al trait intercambiable `LlmExecutor`.
+//!
+//! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
 use regex::Regex;
 use serde_json::Value;
