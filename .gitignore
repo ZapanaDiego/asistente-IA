@@ -1,0 +1,44 @@
+# Secretos y variables de entorno (NUNCA subir a GitHub)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials.json
+token.json
+secrets/
+
+# Datos locales, cachés y temporales
+*.db
+*.sqlite
+*.sqlite3
+*.log
+tmp/
+cache/
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node / n8n
+node_modules/
+.n8n/
+
+# Rust
+target/
+**/*.rs.bk
+
+# Modelos pesados / binarios grandes
+*.onnx
+*.bin
+*.gguf
+
+# Sistema y editores
+.DS_Store
+.vscode/
+.idea/
