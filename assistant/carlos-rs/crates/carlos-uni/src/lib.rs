@@ -4,6 +4,7 @@
 //!
 //! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
+pub mod calendar;
 pub mod classroom;
 pub mod cli;
 pub mod gmail;

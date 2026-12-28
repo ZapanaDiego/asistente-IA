@@ -169,6 +169,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "carlos-guard"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "carlos-nlu"
 version = "0.1.0"
 dependencies = [

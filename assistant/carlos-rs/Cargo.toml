@@ -9,6 +9,7 @@ members = [
     "crates/carlos-storage",
     "crates/carlos-audio",
     "crates/carlos-ai",
+    "crates/carlos-guard",
     "crates/carlos-uni",
     "crates/carlos-bin",
 ]

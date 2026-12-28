@@ -4,6 +4,7 @@
 //!
 //! Versión: 0.1.0 | Último modelo IA: Gemini Helium (Medium)
 
+use crate::calendar::{agenda_sync, google_calendar};
 use crate::classroom::{classroom, download_classroom, today_tasks};
 use crate::gmail::{
     MailFilterConfig, MailQueryBuilder, both_services, download_gmail, download_gmail_message,
@@ -227,6 +228,53 @@ pub fn run_cli_with_config(cfg: &UniConfig, args: &[String]) -> i32 {
         }
         "estado" => Ok(Some(estado(cfg))),
         "cursos" => classroom(cfg, None).map(Some).map_err(|e| (1, e)),
+        "calendario" => {
+            let mut days_back = 14_i64;
+            let mut days_ahead = 14_i64;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--dias-atras" if i + 1 < rest.len() => {
+                        days_back = rest[i + 1].parse::<i64>().unwrap_or(14);
+                        i += 2;
+                    }
+                    "--dias-adelante" if i + 1 < rest.len() => {
+                        days_ahead = rest[i + 1].parse::<i64>().unwrap_or(14);
+                        i += 2;
+                    }
+                    _ => i += 1,
+                }
+            }
+            google_calendar(cfg, days_back, days_ahead, None)
+                .map(Some)
+                .map_err(|e| (1, e))
+        }
+        "agenda-sync" => {
+            let mut days_back = 14_i64;
+            let mut days_ahead = 14_i64;
+            let mut include_classroom = true;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--dias-atras" if i + 1 < rest.len() => {
+                        days_back = rest[i + 1].parse::<i64>().unwrap_or(14);
+                        i += 2;
+                    }
+                    "--dias-adelante" if i + 1 < rest.len() => {
+                        days_ahead = rest[i + 1].parse::<i64>().unwrap_or(14);
+                        i += 2;
+                    }
+                    "--sin-classroom" => {
+                        include_classroom = false;
+                        i += 1;
+                    }
+                    _ => i += 1,
+                }
+            }
+            agenda_sync(cfg, days_back, days_ahead, include_classroom)
+                .map(Some)
+                .map_err(|e| (1, e))
+        }
         "correos" => {
             let opts = parse_search_args(rest, "", 25, None, 15).map_err(|e| (1, e))?;
             if opts.query.is_empty() && opts.profile.is_empty() {
