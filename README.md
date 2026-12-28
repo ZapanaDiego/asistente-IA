@@ -44,3 +44,4 @@ asistente-IA/
 - [05 — GitHub, Workspace Rust, Despliegue y Hoja de Ruta](docs/05-GitHub-Despliegue-y-Hoja-de-Ruta.md)
 - [06 — Casos Reales, Tablet Universitaria y Referencias](docs/06-Casos-Reales-Tablet-y-Referencias.md)
 - [07 — Inventario de Código, Dependencias y Portabilidad (Windows / Otros SO)](docs/07-Inventario-Dependencias-y-Portabilidad.md)
+- [08 — Modularización 100 % Rust y Ejecutor LLM Intercambiable](docs/08-Modularizacion-Rust-y-Ejecutor-LLM.md)
