@@ -8,17 +8,11 @@ license.workspace = true
 name = "assistant-cli"
 path = "src/bin/cli.rs"
 
-[[bin]]
-name = "assistant-ui"
-path = "src/bin/ui.rs"
-
 [lints]
 workspace = true
 
 [dependencies]
 assistant-core.workspace = true
-eframe.workspace = true
-egui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

@@ -23,9 +23,16 @@ fn main() -> ExitCode {
         "ping" => IpcRequest::Ping,
         "status" => IpcRequest::Status,
         "reload" => IpcRequest::ReloadMemory,
+        "--fast" => IpcRequest::RunCommand {
+            text: args[1..].join(" "),
+            voice_mode: false,
+            fast_only: true,
+            history: Vec::new(),
+        },
         _ => IpcRequest::RunCommand {
             text: args.join(" "),
             voice_mode: false,
+            fast_only: false,
             history: Vec::new(),
         },
     };

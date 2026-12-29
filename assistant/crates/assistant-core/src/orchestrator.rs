@@ -51,6 +51,18 @@ impl Orchestrator {
         voice_mode: bool,
         history: &[ChatTurn],
     ) -> ExecutionOutcome {
+        self.handle_with_mode(raw_text, voice_mode, false, history)
+    }
+
+    /// Igual que `handle`, permitiendo activar `fast_only` para ejecutar solo reglas locales
+    /// (sin consultar al LLM cuando se busca máxima velocidad en tiempo real).
+    pub fn handle_with_mode(
+        &self,
+        raw_text: &str,
+        voice_mode: bool,
+        fast_only: bool,
+        history: &[ChatTurn],
+    ) -> ExecutionOutcome {
         let start = Instant::now();
         let mut events = Vec::new();
 
@@ -60,6 +72,18 @@ impl Orchestrator {
             stage: "router".into(),
             detail: format!("Nivel {:?} → {:?}", level, intent_label(&intent)),
         });
+
+        if fast_only && matches!(intent, RouteIntent::AskLlm { .. }) {
+            return ExecutionOutcome {
+                ok: false,
+                level: RouteLevel::Rules,
+                executor: "fast_mode".into(),
+                message: "No hay regla rápida local para esa orden (modo rápido activo).".into(),
+                needs_confirmation: false,
+                events,
+                latency_ms: start.elapsed().as_millis() as u64,
+            };
+        }
 
         // 1. Validación de seguridad antes de tocar cualquier ejecutor
         match self.guard.check_intent(&intent, voice_mode) {

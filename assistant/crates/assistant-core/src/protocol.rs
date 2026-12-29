@@ -115,6 +115,8 @@ pub enum IpcRequest {
         #[serde(default)]
         voice_mode: bool,
         #[serde(default)]
+        fast_only: bool,
+        #[serde(default)]
         history: Vec<ChatTurn>,
     },
 }

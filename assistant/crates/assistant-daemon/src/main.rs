@@ -48,9 +48,12 @@ impl DaemonState {
             IpcRequest::RunCommand {
                 text,
                 voice_mode,
+                fast_only,
                 history,
             } => {
-                let outcome = self.orchestrator.handle(&text, voice_mode, &history);
+                let outcome = self
+                    .orchestrator
+                    .handle_with_mode(&text, voice_mode, fast_only, &history);
                 IpcResponse::Outcome(outcome)
             }
         }

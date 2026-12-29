@@ -1,9 +1,9 @@
-//! Cliente IPC ultraligero para `assistant-io` (`assistant-cli` y `assistant-ui`).
+//! Cliente IPC ultraligero para `assistant-io` (`assistant-cli`).
 //!
 //! Envía peticiones JSON al demonio local en < 1 ms sobre socket Unix abstracto en Linux
 //! o TCP loopback en Windows/macOS.
 //!
-//! Versión: 0.1.0 | Último modelo IA: Gemini Neon (Medium)
+//! Versión: 0.2.0 | Último modelo IA: Gemini Helium (Medium)
 
 use assistant_core::{IpcRequest, IpcResponse};
 use std::io::{BufRead, BufReader, Write};
