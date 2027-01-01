@@ -67,3 +67,37 @@ Cada perfil se configura mediante archivos externos o filas en base de datos, ma
    - Ningún agente o comando debe eliminar archivos de forma permanente ni ejecutar acciones irreversibles sin confirmación explícita del usuario.
 5. **Privacidad en cliente móvil:**
    - No leer, interceptar ni superponer overlays sobre aplicaciones bancarias o de pagos configuradas como protegidas.
+
+---
+
+## 6. Buenas Prácticas en la Nube (`server/` — VPS + SQLite WAL + Axum)
+
+1. **Base de datos SQLite en producción (`sqlx` + WAL):**
+   - Mantener modo `WAL`, `busy_timeout`, pool controlado (*single-writer*) y consultas verificadas o parametrizadas (cero concatenación SQL).
+   - Respaldos periódicos automáticos (`VACUUM INTO`) cifrados fuera del VPS antes de cualquier migración.
+2. **Seguridad de API y Red:**
+   - Exponer endpoints HTTP únicamente detrás de red privada (Tailscale / VPN) o reverse proxy TLS, validando `Authorization: Bearer` con comparación en tiempo constante (`subtle`) y hash SHA-256.
+   - Aplicar límites de tamaño de payload y trazabilidad (`tower-http` `limit` + `trace` + `tracing`), sin registrar PII ni tokens en logs.
+3. **Despliegue reproducible:**
+   - Compilar en `--release` con `lto`, `panic = "abort"` y `strip = true`, corriendo bajo usuario sin privilegios (`systemd` con `ProtectSystem=strict` o contenedor *distroless*/non-root) y chequeo `/health`.
+
+---
+
+## 7. Skills Bajo Demanda y Servidores MCP Recomendados
+
+### Skills bajo demanda (`SKILL.md` — carga progresiva)
+| Skill | Cuándo activarlo | Enfoque clave |
+|---|---|---|
+| `rust-backend-idiomatic` | Al crear/editar crates en `server/` o `assistant/` | Cero `.unwrap()` en producción, `spawn_blocking` para CPU/I/O pesado, `clippy -D warnings`, `cargo audit`. |
+| `android-kotlin-compose` | Al trabajar en `mobile/` | Flujo unidireccional (`StateFlow`), UI Compose sin lógica de negocio, I/O fuera de `Main` (`Dispatchers.IO`). |
+| `cloud-vps-deploy` | Al tocar `server/deploy/`, `systemd` o Docker | Mínimo privilegio, secretos solo en `.env` (`600`), backups previos y verificación `/health`. |
+| `security-audit-hardening` | Antes de releases o al tocar auth/red/datos | Revisión OWASP, *path traversal*, *prompt injection* en workers aislados y análisis de lockfiles. |
+
+### Servidores MCP recomendados (desarrollo y runtime)
+- **Desarrollo (IDE / Agente de código):**
+  - **Context7 MCP:** documentación exacta y actualizada de crates (`axum 0.8`, `sqlx 0.8`, `teloxide 0.13`, `tokio`).
+  - **SQLite MCP (solo lectura):** inspección de esquemas, migraciones y consultas de prueba sin tocar producción.
+  - **GitHub MCP:** revisión de PRs, issues y logs de CI/Actions.
+  - **Docker / Filesystem MCP:** construcción de imágenes ligeras y acceso acotado al workspace.
+- **Runtime del ecosistema (`rmcp`):**
+  - Conector MCP ligero sobre red privada (Tailscale) para exponer búsqueda/lectura de archivos autorizados con lista blanca (`allowed_roots`).
