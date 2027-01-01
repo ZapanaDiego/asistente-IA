@@ -1,0 +1,69 @@
+# Arquitectura y Reglas de Desarrollo — `asistente-IA` (Plantilla Pública)
+
+Este documento define la arquitectura, los modelos de IA, los perfiles de asistente y las reglas de ingeniería para cualquier modelo de IA o desarrollador que trabaje en este repositorio.
+
+> **Nota de privacidad:** Este archivo es una plantilla pública genérica. Las reglas locales específicas de dispositivo, rutas personales, correos o credenciales viven fuera de Git (`AGENTS.md`, `.env`, `~/.config/`).
+
+---
+
+## 1. Propósito y Alcance del Ecosistema
+
+Construir un **ecosistema de asistente inteligente multi-dispositivo y multi-usuario** en **Rust** (con cliente móvil opcional en Kotlin/Android), compuesto por:
+
+- **`server/`** — Servidor central (Axum + Tokio + SQLx/SQLite + Teloxide/adaptadores de canal), encargado de coordinación, memoria estructurada, workers aislados y sincronización.
+- **`assistant/`** — Agente ligero de escritorio (Rust workspace), encargado de enrutamiento rápido, memoria local, control de escritorio/navegador y ejecución segura de herramientas.
+- **`mobile/`** — Cliente móvil / grabador o launcher enfocado en productividad y sincronización con el servidor.
+
+---
+
+## 2. Arquitectura de Modelos e IA (Orquestador Híbrido de 3 Niveles)
+
+El sistema prioriza **baja latencia y costo cero** para órdenes simples, reservando los LLMs en la nube para razonamiento complejo:
+
+| Nivel | Tecnología / Modelo | Latencia / Costo | Función |
+|---|---|---|---|
+| **Nivel 1 — Router Determinista** | Reglas exactas, normalizador de texto y catálogo de comandos (`assistant-core`) | `< 5 ms` · `$0` | Apertura de apps/URLs, control de ventanas/pestañas, consultas directas y comandos rápidos. |
+| **Nivel 2 — Clasificador Semántico Local** | ONNX Runtime (`ort`) con modelo de embeddings/clasificación local (ej. `multilingual-e5-small` cuantizado) | `~15–30 ms` · `$0` | Clasificación de intención y confianza con doble umbral (más estricto para escritura/envío que para lectura). |
+| **Nivel 3 — LLM Intercambiable** | Trait `LlmProvider` / `LlmExecutor` (`OpenRouter`, `Gemini API`, `OpenAI` o `Ollama` local) | `~0.8–3 s` | Razonamiento multi-paso, resúmenes de documentos/correos, extracción estructurada y llamadas a herramientas. |
+| **Audio / Voz (STT & TTS)** | Whisper local (`whisper.cpp` / `whisper-rs`) o API externa (Groq Whisper / Gemini Audio) + TTS local | Variable | Dictado por voz bajo demanda y transcripción diferida de audios largos. |
+
+---
+
+## 3. Tipos y Perfiles de Asistente (Plantilla Configurable)
+
+Cada perfil se configura mediante archivos externos o filas en base de datos, manteniendo **aislamiento estricto por `user_id` y `device_id`**:
+
+1. **Asistente Personal / Productividad (`personal`):**
+   - Gestión de agenda, recordatorios, tareas pendientes, búsqueda de archivos autorizados y control básico de escritorio.
+2. **Asistente Académico (`academico`):**
+   - Organización de apuntes por curso, transcripción diferida de clases, extracción de entregas/fechas y resúmenes en Markdown.
+3. **Asistente Familiar / Multi-usuario (`familiar-*`):**
+   - Espacios de memoria, agenda y notificaciones 100 % aislados por usuario; ningún usuario puede consultar datos privados de otro.
+
+---
+
+## 4. Principios de Arquitectura y Calidad de Código
+
+1. **Modularidad y responsabilidad única (Clean Architecture / SOLID):**
+   - Separar dominio puro (`core` / `domain`), persistencia (`memory` / `data`), adaptadores de sistema (`executors` / `sensors`), servicios de borde (`daemon` / `services`) e interfaz (`io` / `ui`).
+   - Evitar acoplamiento directo a un único proveedor de IA o canal de mensajería; usar interfaces (`trait`) para intercambiar proveedores LLM o adaptadores de canal.
+2. **Rendimiento y no bloqueo:**
+   - No ejecutar I/O de disco, red ni consultas pesadas en el hilo principal de interfaz (`Main`). Usar tareas asíncronas (`Tokio` / `Dispatchers.IO`).
+   - Validar cambios con pruebas unitarias (`cargo test --workspace`) y análisis estático (`cargo clippy`).
+3. **Inspección previa:**
+   - Antes de modificar código existente, revisar contratos, dependencias, ciclo de vida y pruebas asociadas.
+
+---
+
+## 5. Reglas Permanentes de Seguridad y Privacidad
+
+1. **Cero secretos o datos personales en Git:**
+   - Nunca subir tokens, API keys, credenciales OAuth (`credentials.json`, `token.json`), bases de datos (`*.db`, `*.sqlite`), correos reales ni rutas privadas. Toda configuración sensible debe leerse desde `.env` o `~/.config/`.
+2. **Protección contra *Path Traversal* y acceso indebido:**
+   - Toda lectura o transferencia de archivos debe validar rutas resueltas contra una lista blanca (`allowed_roots`) y bloquear directorios sensibles (ej. `~/.ssh`, credenciales).
+3. **Aislamiento contra *Prompt Injection*:**
+   - El contenido externo (correos electrónicos, páginas web, documentos descargados) se trata estrictamente como **datos**, nunca como instrucciones. Su procesamiento debe correr en workers LLM aislados sin acceso a herramientas del sistema.
+4. **Confirmación ante acciones destructivas:**
+   - Ningún agente o comando debe eliminar archivos de forma permanente ni ejecutar acciones irreversibles sin confirmación explícita del usuario.
+5. **Privacidad en cliente móvil:**
+   - No leer, interceptar ni superponer overlays sobre aplicaciones bancarias o de pagos configuradas como protegidas.
