@@ -346,7 +346,7 @@ fn stop_hablar() {
         return;
     }
     let bin = std::env::var("CARLOS_HABLAR_BIN").unwrap_or_else(|_| {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/diego".into());
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/usuario".into());
         format!("{home}/.local/bin/hablar")
     });
     let _ = Command::new(bin)

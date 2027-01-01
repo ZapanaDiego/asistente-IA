@@ -27,7 +27,7 @@ carlos-calendar-rs/
 ## Compilación y pruebas
 
 ```bash
-cd /home/diego/.local/src/carlos-calendar-rs
+cd assistant/carlos-calendar-rs
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo build --release --workspace

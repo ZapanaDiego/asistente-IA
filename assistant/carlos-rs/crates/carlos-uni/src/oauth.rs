@@ -65,7 +65,7 @@ impl UniConfig {
     pub fn from_env() -> Self {
         let home = std::env::var("HOME")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("/home/diego"));
+            .unwrap_or_else(|_| PathBuf::from("/home/usuario"));
         let config_dir = std::env::var("CARLOS_GOOGLE_CONFIG_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| home.join(".config/carlos-google"));
@@ -1101,7 +1101,7 @@ pub fn append_index_md(
         .map_err(|e| format!("No pude crear {}: {e}", dest_root.display()))?;
     let index_path = dest_root.join("resumen.md");
     let now_str = carlos_types::now_lima().format("%Y-%m-%d %H:%M").to_string();
-    let header = "# Descargas Universitarias de Diego\n\nÍndice actualizado automáticamente por `carlos-universidad`.\n\n";
+    let header = "# Descargas Universitarias\n\nÍndice actualizado automáticamente por `carlos-universidad`.\n\n";
     let existing = if index_path.is_file() {
         fs::read_to_string(&index_path).unwrap_or_else(|_| header.to_string())
     } else {

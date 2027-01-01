@@ -19,7 +19,7 @@ mod tests {
 
     #[test]
     fn test_router_15_of_15_golden_corpus_parity() {
-        let corpus_path = Path::new("/home/diego/.local/src/carlos-rs-fixtures/golden_corpus.json");
+        let corpus_path = Path::new("/home/usuario/.local/src/carlos-rs-fixtures/golden_corpus.json");
         let raw = fs::read_to_string(corpus_path).expect("golden_corpus.json debe existir");
         let data: Value = serde_json::from_str(&raw).unwrap();
         let cases = data["router"].as_array().unwrap();

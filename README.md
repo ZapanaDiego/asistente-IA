@@ -25,23 +25,11 @@ Ecosistema de asistente inteligente distribuido construido en **Rust (Cargo Work
 
 ```text
 asistente-IA/
-├── server/          # Servidor central VPS (Axum, SQLx/MySQL, Teloxide, ort ONNX, integraciones)
+├── server/          # Servidor central VPS (Axum, SQLx/SQLite, Teloxide, ort ONNX, integraciones)
 ├── assistant/       # Agente ligero MCP (rmcp) para laptop y computadoras de escritorio
-├── mobile/          # Cliente/grabador para tablet Android (Termux/Rust) y accesos desde celulares
-└── docs/            # Planificación técnica, arquitectura, seguridad, tablet y referencias (.md)
+└── mobile/          # Cliente/grabador para tablet Android (Termux/Rust) y accesos desde celulares
 ```
 
 - [`server/README.md`](server/README.md) — Qué vivirá en el servidor VPS.
 - [`assistant/README.md`](assistant/README.md) — Qué correrá en la laptop y PCs de escritorio.
-- [`mobile/README.md`](mobile/README.md) — Qué correrá en celulares y futura tablet universitaria.
-
-### Documentación Completa (`docs/`)
-- [00 — Visión, Requisitos y Decisiones](docs/00-Vision-y-Requisitos.md)
-- [01 — Servidores, Precios, MySQL y Red Tailscale](docs/01-Servidores-Precios-y-Red.md)
-- [02 — Arquitectura del Orquestador Híbrido (3 Niveles)](docs/02-Arquitectura-Orquestador-Hibrido.md)
-- [03 — Multi-dispositivo, Familia, MCP y Archivos](docs/03-Multidispositivo-Familia-y-Archivos.md)
-- [04 — Integraciones: Telegram, WhatsApp Futuro, Correos, Calendar e IA](docs/04-Integraciones-n8n-WhatsApp-Correo-Calendar-IA.md)
-- [05 — GitHub, Workspace Rust, Despliegue y Hoja de Ruta](docs/05-GitHub-Despliegue-y-Hoja-de-Ruta.md)
-- [06 — Casos Reales, Tablet Universitaria y Referencias](docs/06-Casos-Reales-Tablet-y-Referencias.md)
-- [07 — Inventario de Código, Dependencias y Portabilidad (Windows / Otros SO)](docs/07-Inventario-Dependencias-y-Portabilidad.md)
-- [08 — Modularización 100 % Rust y Ejecutor LLM Intercambiable](docs/08-Modularizacion-Rust-y-Ejecutor-LLM.md)
+- [`mobile/README.md`](mobile/README.md) — Qué correrá en celulares y tablet.

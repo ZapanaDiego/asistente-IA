@@ -85,7 +85,7 @@ pub fn clear_dry_dispatch_log() {
 pub fn home_dir() -> PathBuf {
     std::env::var("HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("/home/diego"))
+        .unwrap_or_else(|_| PathBuf::from("/home/usuario"))
 }
 
 pub fn expand_tilde(raw: &str) -> PathBuf {

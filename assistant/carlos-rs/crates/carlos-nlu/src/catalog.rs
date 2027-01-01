@@ -104,7 +104,7 @@ static KNOWN_EXTRA_ALIASES: LazyLock<HashMap<&'static str, &'static [&'static st
 pub fn home_dir() -> PathBuf {
     env::var_os("HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/home/diego"))
+        .unwrap_or_else(|| PathBuf::from("/home/usuario"))
 }
 
 pub fn default_apps_config_path() -> PathBuf {

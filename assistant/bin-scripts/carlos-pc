@@ -4,7 +4,7 @@
 # aplicaciones en la sesión gráfica real de Diego (nunca procesos huérfanos en subshell).
 set -euo pipefail
 
-DEFAULT_DIR="/home/diego/Escritorio"
+DEFAULT_DIR="$HOME/Escritorio"
 
 die() { echo "carlos-pc: ERROR: $*" >&2; exit 1; }
 

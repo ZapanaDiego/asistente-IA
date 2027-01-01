@@ -42,3 +42,14 @@ target/
 .DS_Store
 .vscode/
 .idea/
+
+# Información personal, reglas del agente y documentación privada (uso local únicamente)
+AGENTS.md
+assistant/plugin-config/
+docs/
+
+# Android local / builds
+mobile/android-focus/local.properties
+mobile/android-focus/.kotlin/
+mobile/android-focus/.gradle/
+mobile/android-focus/**/build/

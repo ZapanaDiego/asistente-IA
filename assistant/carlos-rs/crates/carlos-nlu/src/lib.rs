@@ -29,7 +29,7 @@ mod tests {
     use std::path::Path;
     use std::time::Instant;
 
-    const GOLDEN_CORPUS_PATH: &str = "/home/diego/.local/src/carlos-rs-fixtures/golden_corpus.json";
+    const GOLDEN_CORPUS_PATH: &str = "/home/usuario/.local/src/carlos-rs-fixtures/golden_corpus.json";
 
     #[derive(Debug, Deserialize)]
     struct GoldenCorpus {

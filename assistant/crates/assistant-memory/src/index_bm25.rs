@@ -30,13 +30,13 @@ pub struct MemoryIndex {
     pub docs: Vec<IndexedDoc>,
 }
 
-/// Sinónimos frecuentes de Diego para puente semántico sin modelo vectorial pesado.
+/// Sinónimos frecuentes para puente semántico sin modelo vectorial pesado.
 fn expand_synonyms(tokens: &[String]) -> Vec<String> {
     let mut out = tokens.to_vec();
     let pairs: &[(&str, &[&str])] = &[
-        ("u", &["universidad", "salle", "clase", "examen", "tarea"]),
-        ("uni", &["universidad", "salle", "clase", "examen"]),
-        ("universidad", &["salle", "classroom", "curso", "examen"]),
+        ("u", &["universidad", "campus", "clase", "examen", "tarea"]),
+        ("uni", &["universidad", "campus", "clase", "examen"]),
+        ("universidad", &["campus", "classroom", "curso", "examen"]),
         ("pendiente", &["tarea", "entrega", "recordatorio"]),
         ("pendientes", &["tareas", "entregas"]),
         ("chamba", &["trabajo", "san", "pablo"]),
@@ -278,9 +278,9 @@ mod tests {
                 IndexedDoc {
                     rel_path: "tareas.md".into(),
                     title: "Tareas".into(),
-                    summary: "Examen parcial La Salle de Compiladores".into(),
-                    tags: vec!["universidad".into(), "salle".into()],
-                    excerpt: "- [ ] [P1] Examen parcial La Salle".into(),
+                    summary: "Examen parcial de Compiladores".into(),
+                    tags: vec!["universidad".into(), "campus".into()],
+                    excerpt: "- [ ] [P1] Examen parcial".into(),
                     size_bytes: 64,
                 },
                 IndexedDoc {

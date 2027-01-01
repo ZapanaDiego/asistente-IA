@@ -39,7 +39,7 @@ fn main() {
     };
 
     let voice_mode = std::env::var("CARLOS_VOICE_MODE").as_deref() == Ok("1");
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/diego".to_string());
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/usuario".to_string());
     let resp = evaluate_tool_call(&payload, voice_mode, &home);
     if let Ok(out) = serde_json::to_string(&resp) {
         println!("{out}");

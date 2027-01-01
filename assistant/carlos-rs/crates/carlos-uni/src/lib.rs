@@ -268,7 +268,7 @@ mod tests {
         let teacher = make_mail(
             "m1",
             "t1",
-            "Nury Arosquipa <narosquipay@ulasalle.edu.pe>",
+            "Docente <docente@ejemplo.edu>",
             "Re: Entrega proyecto final Compiladores",
             "Recuerda adjuntar el informe antes del plazo.",
             &["INBOX", "UNREAD", "IMPORTANT"],
@@ -279,7 +279,7 @@ mod tests {
         let self_reply = make_mail(
             "m2",
             "t1",
-            "Diego <usuario@ejemplo.edu>",
+            "Usuario <usuario@ejemplo.edu>",
             "Re: Entrega proyecto final Compiladores",
             "Gracias profesora, enviado.",
             &["SENT"],

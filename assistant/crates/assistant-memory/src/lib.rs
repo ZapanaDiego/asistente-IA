@@ -49,7 +49,7 @@ impl MemoryStore {
         if !perfil.is_file() {
             atomic::write_atomic_locked(
                 &perfil,
-                b"# Perfil\n\n- Usuario: Diego\n- Ubicacion: Arequipa, Peru (America/Lima, UTC-5)\n",
+                b"# Perfil\n\n- Usuario: Usuario\n- Ubicacion: America/Lima (UTC-5)\n",
             )?;
         }
         let estilo = root.join("estilo.txt");
@@ -183,15 +183,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("assistant_mem_test_{}", std::process::id()));
         let store = MemoryStore::open(&dir).unwrap();
         let added = store
-            .append_task("[P1] @2026-12-30 Examen parcial La Salle #universidad")
+            .append_task("[P1] @2026-12-30 Examen parcial #universidad")
             .unwrap();
-        assert!(added.contains("Examen parcial La Salle"));
+        assert!(added.contains("Examen parcial"));
 
         let pending = store.list_pending_tasks().unwrap();
-        assert!(pending.iter().any(|t| t.contains("Examen parcial La Salle")));
+        assert!(pending.iter().any(|t| t.contains("Examen parcial")));
 
         let ctx = store.lookup("pendiente de la U", 3);
         assert!(!ctx.snippets.is_empty());
-        assert!(ctx.profile_summary.contains("Diego"));
+        assert!(ctx.profile_summary.contains("Usuario"));
     }
 }

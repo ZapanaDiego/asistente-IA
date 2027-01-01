@@ -28,20 +28,20 @@ pub const DEFAULT_NOISE_DOMAINS: &[&str] = &[
 ];
 
 pub const DEFAULT_VIP_SENDERS: &[&str] = &[
-    "secretaria-academica@ulasalle.edu.pe",
-    "bienestar@ulasalle.edu.pe",
-    "investigacion@ulasalle.edu.pe",
+    "secretaria-academica@ejemplo.edu",
+    "bienestar@ejemplo.edu",
+    "investigacion@ejemplo.edu",
     "contacto@ejemplo.edu",
-    "psicopedagogia@ulasalle.edu.pe",
-    "defensoriauniversitaria@ulasalle.edu.pe",
-    "extension@ulasalle.edu.pe",
-    "prodac@ulasalle.edu.pe",
+    "psicopedagogia@ejemplo.edu",
+    "defensoriauniversitaria@ejemplo.edu",
+    "extension@ejemplo.edu",
+    "prodac@ejemplo.edu",
 ];
 
 pub const DEFAULT_BULK_SENDERS: &[&str] = &[
-    "pastoral@ulasalle.edu.pe",
-    "institucional@ulasalle.edu.pe",
-    "comunicaciones@ulasalle.edu.pe",
+    "pastoral@ejemplo.edu",
+    "institucional@ejemplo.edu",
+    "comunicaciones@ejemplo.edu",
     "no-reply@",
     "noreply@",
 ];
@@ -1075,7 +1075,7 @@ mod tests {
 
     #[test]
     fn test_importance_scorer_6_of_6_golden_corpus() {
-        let corpus_path = Path::new("/home/diego/.local/src/carlos-rs-fixtures/golden_corpus.json");
+        let corpus_path = Path::new("/home/usuario/.local/src/carlos-rs-fixtures/golden_corpus.json");
         let raw = fs::read_to_string(corpus_path).expect("must read golden_corpus.json");
         let corpus: GoldenCorpus = serde_json::from_str(&raw).expect("valid golden JSON");
         assert_eq!(corpus.importance_scorer.len(), 6);
@@ -1128,8 +1128,8 @@ mod tests {
         assert_eq!(ts, 1_797_346_800);
 
         assert_eq!(
-            extract_email_address("Prof. Juan <JPerez@ulasalle.edu.pe>"),
-            "jperez@ulasalle.edu.pe"
+            extract_email_address("Prof. Juan <JPerez@ejemplo.edu>"),
+            "jperez@ejemplo.edu"
         );
 
         // Thread deduplication keeps highest score
@@ -1176,8 +1176,8 @@ mod tests {
             fecha_raw: "Tue, 15 Dec 2026 10:00:00 -0500".into(),
             fecha_arequipa: "2026-12-15T10:00-05:00".into(),
             fecha_ts: now_lima().timestamp(),
-            de: "Coordinación Académica <coord@ulasalle.edu.pe>".into(),
-            remitente_email: "coord@ulasalle.edu.pe".into(),
+            de: "Coordinación Académica <coord@ejemplo.edu>".into(),
+            remitente_email: "coord@ejemplo.edu".into(),
             asunto: "Confirmación de Matrícula y Sustentación Semántica".into(),
             fragmento: "Revisión de rúbrica de evaluación en Arequipa.".into(),
             etiquetas: vec!["INBOX".into()],

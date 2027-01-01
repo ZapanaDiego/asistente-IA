@@ -138,7 +138,7 @@ mod tests {
         assert!(matches!(
             g.check_intent(
                 &RouteIntent::ReadFile {
-                    path: "/home/diego/.config/carlos-google/credentials.json".into()
+                    path: "/home/usuario/.config/carlos-google/credentials.json".into()
                 },
                 false
             ),

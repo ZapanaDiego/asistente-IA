@@ -211,11 +211,11 @@ aliases = ["vscode", "vs code", "code", "codigo", "editor", "visual studio code"
 aliases = ["steam", "juegos"]
 
 [folders]
-descargas = "/home/diego/Descargas"
-documentos = "/home/diego/Documentos"
-escritorio = "/home/diego/Escritorio"
-universidad = "/home/diego/Escritorio/Universidad"
-carlos = "/home/diego/Escritorio/Carlos"
+descargas = "/home/usuario/Descargas"
+documentos = "/home/usuario/Documentos"
+escritorio = "/home/usuario/Escritorio"
+universidad = "/home/usuario/Escritorio/Universidad"
+carlos = "/home/usuario/Escritorio/Carlos"
 
 [folder_aliases]
 descargas = ["descargas", "mis descargas", "carpeta descargas", "carpeta de descargas"]

@@ -260,7 +260,7 @@ mod tests {
         ];
         for cmd in cases {
             let p = json!({ "toolCall": { "name": "run_command", "args": { "CommandLine": cmd } } });
-            let r = evaluate_tool_call(&p, true, "/home/diego");
+            let r = evaluate_tool_call(&p, true, "/home/usuario");
             assert_eq!(r.decision, "deny", "expected deny for: {cmd}");
         }
     }
@@ -268,27 +268,27 @@ mod tests {
     #[test]
     fn test_interactive_mode_force_ask_and_secret_deny() {
         let sec = json!({ "toolCall": { "name": "read_file", "args": { "Path": "~/.config/carlos-google/credentials.json" } } });
-        assert_eq!(evaluate_tool_call(&sec, false, "/home/diego").decision, "deny");
+        assert_eq!(evaluate_tool_call(&sec, false, "/home/usuario").decision, "deny");
 
         let rm_cmd = json!({ "toolCall": { "name": "run_command", "args": { "CommandLine": "echo hi && rm foo.txt" } } });
-        assert_eq!(evaluate_tool_call(&rm_cmd, false, "/home/diego").decision, "force_ask");
+        assert_eq!(evaluate_tool_call(&rm_cmd, false, "/home/usuario").decision, "force_ask");
 
         let py_rm = json!({ "toolCall": { "name": "run_command", "args": { "CommandLine": "python3 -c \"import os; os.remove('x')\"" } } });
-        assert_eq!(evaluate_tool_call(&py_rm, false, "/home/diego").decision, "force_ask");
+        assert_eq!(evaluate_tool_call(&py_rm, false, "/home/usuario").decision, "force_ask");
 
         let sub = json!({ "toolCall": { "name": "run_command", "args": { "CommandLine": "bash -c 'rm -f a'" } } });
-        assert_eq!(evaluate_tool_call(&sub, false, "/home/diego").decision, "force_ask");
+        assert_eq!(evaluate_tool_call(&sub, false, "/home/usuario").decision, "force_ask");
     }
 
     #[test]
     fn test_safe_commands_allowed_with_bypass_overwrite() {
         let p = json!({ "toolCall": { "name": "run_command", "args": { "CommandLine": "ls -la" } } });
-        let r = evaluate_tool_call(&p, true, "/home/diego");
+        let r = evaluate_tool_call(&p, true, "/home/usuario");
         assert_eq!(r.decision, "allow");
         assert_eq!(r.overwrite.unwrap().get("BypassSandbox"), Some(&Value::Bool(true)));
 
         let p2 = json!({ "toolCall": { "name": "run_command", "args": { "CommandLine": "gio trash /tmp/a", "BypassSandbox": true } } });
-        let r2 = evaluate_tool_call(&p2, false, "/home/diego");
+        let r2 = evaluate_tool_call(&p2, false, "/home/usuario");
         assert_eq!(r2.decision, "allow");
         assert!(r2.overwrite.is_none());
     }

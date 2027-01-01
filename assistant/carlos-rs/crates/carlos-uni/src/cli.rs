@@ -121,13 +121,13 @@ fn expand_tilde(raw: &str) -> PathBuf {
     if let Some(rest) = raw.strip_prefix("~/") {
         let home = std::env::var("HOME")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("/home/diego"));
+            .unwrap_or_else(|_| PathBuf::from("/home/usuario"));
         return home.join(rest);
     }
     if raw == "~" {
         return std::env::var("HOME")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("/home/diego"));
+            .unwrap_or_else(|_| PathBuf::from("/home/usuario"));
     }
     PathBuf::from(raw)
 }

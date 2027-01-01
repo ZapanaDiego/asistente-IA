@@ -1,7 +1,7 @@
 {
   "name": "carlos_tabs",
   "description": "Puente local de pesta\u00f1as para Carlos",
-  "path": "/home/diego/.local/bin/carlos-tabs-host",
+  "path": "/usr/local/bin/carlos-tabs-host",
   "type": "stdio",
   "allowed_extensions": [
     "carlos-tabs@local"

@@ -2,7 +2,7 @@
 
 Esta carpeta contiene **una copia limpia del código fuente real de Carlos** (sin binarios compilados `target/`, sin cachés y **sin ningún secreto/token/credencial**), lista para evolucionar hacia el agente multi-dispositivo conectado al servidor por Tailscale y MCP (`rmcp`).
 
-> **Importante:** Los archivos originales que corren en la laptop de Diego (`~/.local/`) **no fueron modificados ni movidos**.
+> **Importante:** Los archivos de configuración local (`~/.local/`, `~/.config/`) **no se incluyen en el repositorio**.
 
 ## Contenido de esta Carpeta
 
@@ -12,6 +12,3 @@ Esta carpeta contiene **una copia limpia del código fuente real de Carlos** (si
 | [`carlos-calendar-rs/`](carlos-calendar-rs/) | **Rust (ed. 2024)** | Workspace de **5 crates** optimizados: `carlos-cal-core` (JSON + Markdown, UTC−5 fijo), `carlos-cal-cli` (`carlos-cal`), `carlos-cal-sync` (Keep-Alive + ETag/304), `carlos-cal-notify` y `carlos-cal-ui` (GTK4). |
 | [`browser-extension/`](browser-extension/) | **JavaScript (WebExtension)** | Extensión nativa de pestañas para Zen/Firefox (`background.js`, `manifest.json`, `carlos_tabs.json`). |
 | [`bin-scripts/`](bin-scripts/) | **Bash / Python 3** | Scripts de referencia/transición de voz, escritorio y utilidades (el reemplazo nativo principal ya vive en `carlos-rs/`). |
-| [`plugin-config/`](plugin-config/) | **Markdown / JSON / Python** | Reglas de personalidad y seguridad (`AGENTS.md`), skills (`agenda`, `escritorio`, `universidad`) y `guard.py` de referencia (su reemplazo Rust es `crates/carlos-guard`). |
-
-Para ver el desglose completo de **lenguajes, dependencias instaladas y cómo portar cada parte a Windows**, consulta [`../docs/07-Inventario-Dependencias-y-Portabilidad.md`](../docs/07-Inventario-Dependencias-y-Portabilidad.md).

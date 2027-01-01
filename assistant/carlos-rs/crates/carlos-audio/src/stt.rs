@@ -32,7 +32,7 @@ pub struct SttStrategy {
 }
 
 fn home_dir() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/home/diego".into()))
+    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/home/usuario".into()))
 }
 
 pub fn default_base_model() -> PathBuf {

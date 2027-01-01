@@ -106,7 +106,7 @@ impl BackgroundJobRunner {
         if let Some(ref f) = self.drive_checker {
             return f();
         }
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/diego".into());
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/usuario".into());
         let out = Command::new(format!("{home}/.local/bin/carlos-universidad"))
             .arg("estado")
             .output();

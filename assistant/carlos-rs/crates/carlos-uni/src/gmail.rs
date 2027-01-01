@@ -33,20 +33,20 @@ pub const DEFAULT_NOISE_DOMAINS: &[&str] = &[
 ];
 
 pub const DEFAULT_VIP_SENDERS: &[&str] = &[
-    "secretaria-academica@ulasalle.edu.pe",
-    "bienestar@ulasalle.edu.pe",
-    "investigacion@ulasalle.edu.pe",
+    "secretaria-academica@ejemplo.edu",
+    "bienestar@ejemplo.edu",
+    "investigacion@ejemplo.edu",
     "contacto@ejemplo.edu",
-    "psicopedagogia@ulasalle.edu.pe",
-    "defensoriauniversitaria@ulasalle.edu.pe",
-    "extension@ulasalle.edu.pe",
-    "prodac@ulasalle.edu.pe",
+    "psicopedagogia@ejemplo.edu",
+    "defensoriauniversitaria@ejemplo.edu",
+    "extension@ejemplo.edu",
+    "prodac@ejemplo.edu",
 ];
 
 pub const DEFAULT_BULK_SENDERS: &[&str] = &[
-    "pastoral@ulasalle.edu.pe",
-    "institucional@ulasalle.edu.pe",
-    "comunicaciones@ulasalle.edu.pe",
+    "pastoral@ejemplo.edu",
+    "institucional@ejemplo.edu",
+    "comunicaciones@ejemplo.edu",
     "no-reply@",
     "noreply@",
 ];

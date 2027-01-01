@@ -191,7 +191,7 @@ impl LlmExecutor {
 
         let mut messages = Vec::new();
         let mut sys = String::from(
-            "Eres Carlos, asistente personal local de Diego en Arequipa (UTC-5). Responde breve y práctico en español latinoamericano.",
+            "Eres Carlos, asistente personal local (UTC-5). Responde breve y práctico en español latinoamericano.",
         );
         if !memory.style_hint.is_empty() {
             sys.push_str("\nEstilo: ");

@@ -28,7 +28,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-EMAIL = "dzapanac@ulasalle.edu.pe"
+EMAIL = os.environ.get("CARLOS_UNI_EMAIL", "usuario@ejemplo.edu")
 BASE = Path.home()
 CONFIG = BASE / ".config/carlos-google"
 STATE = BASE / ".local/state/carlos-google"
