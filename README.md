@@ -35,3 +35,11 @@ asistente-IA/
 - [`server/README.md`](server/README.md) — Detalles del servidor central VPS.
 - [`assistant/README.md`](assistant/README.md) — Detalles del agente de escritorio y crates en Rust.
 - [`mobile/README.md`](mobile/README.md) — Detalles del cliente móvil.
+
+---
+
+## Capturas del Ecosistema
+
+| Escritorio Linux (Hyprland + Panel de Voz) | Móvil Android (`Carlos · Enfoque`) |
+| :---: | :---: |
+| <img src="assets/desktop-carlos-hdmi.png" alt="Panel flotante Carlos Voz en vivo en Hyprland" width="520"/> | <img src="assets/mobile-launcher.png" alt="Launcher Android Carlos Enfoque" width="240"/> |
