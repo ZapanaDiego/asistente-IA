@@ -1,23 +1,23 @@
-# Asistente IA Multi-dispositivo y Familiar
+# Asistente IA Multi-dispositivo y Multi-usuario
 
-Ecosistema de asistente inteligente distribuido construido en **Rust (Cargo Workspace)** sobre un servidor VPS económico con **MySQL**, **Telegram (`Teloxide`)** como canal principal (desacoplado para agregar **WhatsApp** después), clasificador semántico local **`ort` (ONNX)** y conexión privada mediante **MCP (`rmcp`) sobre Tailscale**.
+Ecosistema de asistente inteligente distribuido construido en **Rust** (servidor central y agente de escritorio) con cliente móvil en **Kotlin / Jetpack Compose**, mensajería vía **Telegram (`Teloxide`)** (con interfaz desacoplada `ChannelAdapter`), orquestación híbrida en 3 niveles y conexión privada mediante **MCP (`rmcp`) sobre Tailscale**.
 
-> **Estado actual:** Fase de diseño y documentación completa (sin código de aplicación todavía).  
-> **Última actualización de arquitectura:** 28 de diciembre de 2026 (`America/Lima`).
+> **Estado actual:** Implementación activa en `assistant/`, `server/` y `mobile/`.  
+> **Guía técnica y reglas para IA:** consulta [`AGENTS.md.example`](AGENTS.md.example).
 
 ---
 
-## Decisiones de Arquitectura Confirmadas
+## Arquitectura Confirmada
 
-| Capa | Tecnología Elegida | Propósito |
+| Capa | Tecnología | Propósito |
 |---|---|---|
-| **Lenguaje principal** | **Rust** (Cargo Workspace único) | Bajo consumo de RAM, velocidad en ms y reutilización de `carlos-rs` / `carlos-calendar-rs`. |
-| **Servidor / API** | **Axum** + **Tokio** | API central, webhooks y coordinación de tareas. |
-| **Base de datos** | **MySQL 8.x** vía **`SQLx`** | Única fuente de verdad estructurada (Google Calendar funciona como espejo). |
-| **Mensajería** | **Telegram (`Teloxide`)** principal + interfaz `ChannelAdapter` | Alertas proactivas gratis, archivos grandes y botones inline; listo para sumar **WhatsApp** más adelante. |
-| **Orquestador híbrido** | **3 niveles nativos en Rust** (sin `n8n`) | Reglas `< 5 ms` → `ort` ONNX (`0.80` lectura / `0.92` escritura) → LLM en la nube. |
-| **Conexión entre equipos** | **MCP (`rmcp`) sobre Tailscale** | Acceso de solo lectura a archivos autorizados sin abrir puertos públicos. |
-| **Transcripción de clases** | **Groq Whisper / Gemini Audio API** | Procesamiento diferido de audios largos desde la tablet (`whisper-rs` solo como fallback opcional). |
+| **Servidor / API** | **Rust** (`Axum` + `Tokio`) | API central, coordinación, workers aislados y autenticación Bearer (`sha2` + `subtle`). |
+| **Base de datos** | **SQLite (modo WAL)** vía **`SQLx`** | Almacenamiento ligero y concurrente para usuarios, dispositivos, agenda y memoria. |
+| **Agente de escritorio** | **Rust Workspace** (5 crates en `assistant/`) | `assistant-core`, `assistant-memory` (BM25/Markdown), `assistant-executors`, `assistant-daemon` y `assistant-io`. |
+| **Mensajería** | **Telegram (`Teloxide`)** + `ChannelAdapter` | Alertas proactivas, botones inline y transferencia de archivos (extensible a otros canales). |
+| **Orquestador híbrido** | **3 niveles** | Nivel 1 determinista (`< 5 ms`, `$0`) → Nivel 2 semántico local (ONNX) → Nivel 3 LLM intercambiable. |
+| **Conexión entre equipos** | **MCP (`rmcp`) sobre Tailscale** | Acceso controlado por lista blanca (`allowed_roots`) sin abrir puertos públicos. |
+| **Audio / Transcripción** | **Whisper** (local / API) | Dictado rápido y transcripción diferida de audios largos. |
 
 ---
 
@@ -25,11 +25,13 @@ Ecosistema de asistente inteligente distribuido construido en **Rust (Cargo Work
 
 ```text
 asistente-IA/
-├── server/          # Servidor central VPS (Axum, SQLx/SQLite, Teloxide, ort ONNX, integraciones)
-├── assistant/       # Agente ligero MCP (rmcp) para laptop y computadoras de escritorio
-└── mobile/          # Cliente/grabador para tablet Android (Termux/Rust) y accesos desde celulares
+├── AGENTS.md.example   # Plantilla pública de arquitectura, modelos, skills bajo demanda y MCP
+├── server/             # Servidor central VPS (Axum, SQLx/SQLite WAL, Teloxide, workers)
+├── assistant/          # Workspace Rust de escritorio, CLI/daemon y extensión de navegador
+└── mobile/             # Cliente móvil Android (Kotlin / Jetpack Compose)
 ```
 
-- [`server/README.md`](server/README.md) — Qué vivirá en el servidor VPS.
-- [`assistant/README.md`](assistant/README.md) — Qué correrá en la laptop y PCs de escritorio.
-- [`mobile/README.md`](mobile/README.md) — Qué correrá en celulares y tablet.
+- [`AGENTS.md.example`](AGENTS.md.example) — Arquitectura de modelos, perfiles configurables, buenas prácticas en la nube, skills y MCP.
+- [`server/README.md`](server/README.md) — Detalles del servidor central VPS.
+- [`assistant/README.md`](assistant/README.md) — Detalles del agente de escritorio y crates en Rust.
+- [`mobile/README.md`](mobile/README.md) — Detalles del cliente móvil.
